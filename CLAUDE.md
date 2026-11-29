@@ -4,6 +4,12 @@
 
 ## ⚠️ Leggi prima di tutto
 
+**LA SERATA NON SPARISCE PIÙ ALL'ORA D'INIZIO (29 nov, `lib/serata-aperta.ts`, commit 32cf32c, NESSUNO SCRIPT).** Luka alle 15:25
+della DAY-OFF: *"mi è sparito lo specchietto della domenica, ma sto ancora segnando prevendite"*. `admin_pr_eventi` dà `passato =
+coalesce(ends_at, starts_at) < now()`: senza ora di fine la serata è "GIÀ FATTA" nel minuto in cui comincia (disabilitata nel menu,
+via la vendita libera). Ora `/admin/pr` e la scheda persona (`CercaPersone`) la tengono aperta fino a **12 ore dopo l'inizio**
+(`ORE_SERATA_APERTA`), con o senza `ends_at`. Il DB non è toccato.
+
 **UN PR NON RIESCE A ENTRARE: MAIL NUOVA SUL PROFILO VECCHIO (27 nov, script in `supabase/privati/`, NIENTE NEL SITO).** Luka voleva
 eliminarlo e farlo reiscrivere, ma il numero risultava "già usato" (`numero_gia_usato` del 41 guarda i profili vivi). Eliminare (46)
 lascia valide le prevendite ai clienti ma le vendite restano sul profilo morto (`cancellato_N`): il PR rifatto riparte da zero. Strada
