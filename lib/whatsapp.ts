@@ -81,3 +81,31 @@ export function messaggioBenvenutoPR(
     `Per qualsiasi dubbio scrivimi qui.`
   );
 }
+
+/**
+ * Il promemoria dei soldi che Luka manda a un PR che non ha ancora
+ * consegnato (29 nov, Luka: "sui pr che non hanno consegnato i soldi devo
+ * avere modo di scrivergli sul cel"). Parte dal pannello Prevendite, già
+ * scritto: WhatsApp lo apre e prima di mandarlo si può ritoccare.
+ */
+export function messaggioSoldiPR(
+  nome: string,
+  serata: string,
+  quando: string,
+  mancante: number,
+  inAttesa: number,
+): string {
+  const soldi = `${Number(mancante ?? 0).toFixed(0)} €`;
+  const biglietti =
+    inAttesa > 0
+      ? inAttesa === 1
+        ? `1 tuo biglietto resta non valido finché non arrivano.\n`
+        : `${inAttesa} tuoi biglietti restano non validi finché non arrivano.\n`
+      : "";
+  return (
+    `Ciao ${nome}! Per ${serata}${quando ? ` (${quando})` : ""} mi risultano ancora ` +
+    `${soldi} di prevendite da portare.\n` +
+    biglietti +
+    `Quando riesci a portarmeli?`
+  );
+}

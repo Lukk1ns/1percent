@@ -21,6 +21,7 @@ import {
 } from "@/lib/biglietto-cliente";
 import { ORDINALI, PUNTI_PER_VENDITA, SOGLIE_STELLE, fmtPunti, statoStelle } from "@/lib/punti";
 import { conSerateAperte } from "@/lib/serata-aperta";
+import { apriWhatsapp, messaggioSoldiPR, mostraNumero } from "@/lib/whatsapp";
 
 type EventoAdmin = {
   event_id: string;
@@ -539,6 +540,63 @@ function RigaBiglietto({
   );
 }
 
+/**
+ * Sotto un PR che deve ancora dei soldi: il tasto per scrivergli su
+ * WhatsApp col promemoria già scritto, e per chiamarlo (29 nov, Luka:
+ * "sui pr che non hanno consegnato i soldi dovrei avere modo di
+ * scrivergli sul cel"). "scritto ✓" lo ricorda il telefono di Luka, per
+ * serata, così scorrendo la lista sa a chi l'ha già mandato.
+ */
+function ScriviSoldi({
+  riga,
+  telefono,
+  telefoniLetti,
+  testo,
+  scrittoAt,
+  onScritto,
+}: {
+  riga: RigaPR;
+  telefono: string | null;
+  telefoniLetti: boolean;
+  testo: string;
+  scrittoAt: string | null;
+  onScritto: () => void;
+}) {
+  if (riga.mancante <= 0) return null;
+  if (!telefono) {
+    return (
+      <p className="font-tech text-[10px] uppercase tracking-[0.15em] text-brand-gray/60">
+        {telefoniLetti
+          ? "numero whatsapp non lasciato · si mette da Staff → correggi"
+          : "numero whatsapp: non riesco a leggerlo adesso"}
+      </p>
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <button
+        onClick={() => {
+          apriWhatsapp(telefono, testo);
+          onScritto();
+        }}
+        className="border border-emerald-400/60 px-4 py-2.5 font-tech text-[10px] uppercase tracking-[0.15em] text-emerald-300 transition-colors hover:bg-emerald-400/10"
+      >
+        whatsapp · chiedi {euro(riga.mancante)}
+      </button>
+      <a
+        href={`tel:${telefono}`}
+        className="border border-white/15 px-4 py-2.5 font-tech text-[10px] uppercase tracking-[0.15em] text-white/80 transition-colors hover:border-white/40"
+      >
+        chiama
+      </a>
+      <span className="font-tech text-[10px] text-brand-gray/70">
+        {mostraNumero(telefono)}
+        {scrittoAt && <span className="ml-2 text-emerald-400">scritto ✓ {ora(scrittoAt)}</span>}
+      </span>
+    </div>
+  );
+}
+
 export default function AdminPrPage() {
   const router = useRouter();
   const [autorizzato, setAutorizzato] = useState<boolean | null>(null);
@@ -553,6 +611,14 @@ export default function AdminPrPage() {
   const [agganci, setAgganci] = useState<Record<string, string[]> | null>(null);
   // I non agganciati a questa serata stanno chiusi in fondo alla lista.
   const [mostraNonAgganciati, setMostraNonAgganciati] = useState(false);
+  // Il numero WhatsApp di ogni PR (profiles.phone, da admin_crew_answers
+  // dello script 41): pr_id → "+39…". null = non ancora letto.
+  const [telefoni, setTelefoni] = useState<Record<string, string> | null>(null);
+  // Solo chi deve ancora portare soldi su questa serata.
+  const [soloDebito, setSoloDebito] = useState(false);
+  // A chi Luka ha già scritto per i soldi: "<serata>:<pr>" → ora. Sta nel
+  // suo telefono (localStorage), non nel database.
+  const [scrittiSoldi, setScrittiSoldi] = useState<Record<string, string>>({});
   // Iscrizione libera dei PR a questa serata (script 59). `manca` = lo
   // script non è incollato: il riquadro c'è, il tasto dice cosa manca.
   // `omaggio` = serata con free entry / shot (script 60): niente interruttore.
@@ -756,6 +822,23 @@ export default function AdminPrPage() {
           ")",
       );
       return;
+    }
+
+    // I numeri WhatsApp dei PR, per scrivergli dei soldi.
+    createClient()
+      .rpc("admin_crew_answers")
+      .then(({ data, error }) => {
+        if (error) return;
+        const mappa: Record<string, string> = {};
+        for (const r of (data ?? []) as { id: string; telefono?: string | null }[]) {
+          if (r.telefono) mappa[r.id] = r.telefono;
+        }
+        setTelefoni(mappa);
+      });
+    try {
+      setScrittiSoldi(JSON.parse(localStorage.getItem("pr_soldi_scritti") ?? "{}"));
+    } catch {
+      /* telefono senza memoria: niente "scritto ✓", il resto va */
     }
 
     createClient()
@@ -1648,8 +1731,46 @@ export default function AdminPrPage() {
   // fondo, si aprono a richiesta (o si trovano cercandoli).
   const prAgganciati = prTrovati.filter((x) => x.agganciato !== false);
   const prNonAgganciati = prTrovati.filter((x) => x.agganciato === false);
-  const prVisibili =
-    cercato || mostraNonAgganciati ? [...prAgganciati, ...prNonAgganciati] : prAgganciati;
+  // "Chi deve soldi" guarda anche i non agganciati: uno sganciato dopo
+  // aver venduto può avere ancora i contanti in tasca. In cima chi deve di più.
+  const prInDebito = pr.filter((x) => x.mancante > 0);
+  const totaleDebito = prInDebito.reduce((s, x) => s + Number(x.mancante), 0);
+  const prVisibili = soloDebito
+    ? [...prTrovati.filter((x) => x.mancante > 0)].sort((a, b) => b.mancante - a.mancante)
+    : cercato || mostraNonAgganciati
+      ? [...prAgganciati, ...prNonAgganciati]
+      : prAgganciati;
+
+  // Il promemoria dei soldi per un PR, con il suo nome di battesimo.
+  const quandoSerata = ev ? giornoEData(ev.starts_at) : "";
+  const testoSoldi = (x: RigaPR) =>
+    messaggioSoldiPR(
+      (x.nome ?? "").trim().split(/\s+/)[0] || x.alias,
+      ev?.nome ?? "la serata",
+      quandoSerata,
+      x.mancante,
+      x.in_attesa,
+    );
+  const chiaveScritto = (x: RigaPR) => `${evento}:${x.pr_id}`;
+  const segnaScritto = (x: RigaPR) => {
+    const nuovo = { ...scrittiSoldi, [chiaveScritto(x)]: new Date().toISOString() };
+    setScrittiSoldi(nuovo);
+    try {
+      localStorage.setItem("pr_soldi_scritti", JSON.stringify(nuovo));
+    } catch {
+      /* niente memoria: va bene lo stesso */
+    }
+  };
+  const scriviSoldi = (x: RigaPR) => (
+    <ScriviSoldi
+      riga={x}
+      telefono={telefoni?.[x.pr_id] ?? null}
+      telefoniLetti={telefoni !== null}
+      testo={testoSoldi(x)}
+      scrittoAt={scrittiSoldi[chiaveScritto(x)] ?? null}
+      onScritto={() => segnaScritto(x)}
+    />
+  );
   // I biglietti si cercano per nome e cognome, anche girati ("rossi mario"),
   // per PR o per telefono.
   const bigliettiTrovati = cercaBiglietti(
@@ -2414,7 +2535,34 @@ export default function AdminPrPage() {
               </button>
             </div>
 
-            {libera && !libera.omaggio && ev && !ev.passato && (
+            {/* Chi deve ancora portare i soldi, con il tasto per scrivergli. */}
+            {(prInDebito.length > 0 || soloDebito) && (
+              <button
+                onClick={() => setSoloDebito((v) => !v)}
+                className={`flex items-center justify-between gap-3 border px-4 py-3 text-left transition-colors ${
+                  soloDebito
+                    ? "border-brand-red bg-brand-red/10"
+                    : "border-brand-red/40 hover:bg-brand-red/5"
+                }`}
+              >
+                <span className="font-tech text-[10px] uppercase tracking-[0.2em] text-brand-red">
+                  {soloDebito
+                    ? "← tutti i pr"
+                    : `chi deve ancora i soldi · ${prInDebito.length} pr`}
+                </span>
+                <span className="font-display text-xl leading-none text-brand-red">
+                  {euro(totaleDebito)}
+                </span>
+              </button>
+            )}
+            {soloDebito && (
+              <p className="text-[11px] leading-relaxed text-brand-gray">
+                Il tasto verde apre WhatsApp col promemoria già scritto: lo ritocchi e premi invio.
+                {prInDebito.length === 0 && " Nessuno deve più niente su questa serata."}
+              </p>
+            )}
+
+            {libera && !libera.omaggio && !soloDebito && ev && !ev.passato && (
               <div
                 className={`mt-1 border px-4 py-3 ${
                   libera.aperta ? "border-emerald-400/50 bg-emerald-400/5" : "border-white/15"
@@ -2465,7 +2613,7 @@ export default function AdminPrPage() {
 
             {prVisibili.map((x, i) => (
               <div key={x.pr_id}>
-                {x.agganciato === false && prVisibili[i - 1]?.agganciato !== false && (
+                {!soloDebito && x.agganciato === false && prVisibili[i - 1]?.agganciato !== false && (
                   <p className="mb-2 mt-3 font-tech text-[10px] uppercase tracking-[0.15em] text-brand-gray">
                     non agganciati a questa serata · qui non vendono
                   </p>
@@ -2508,6 +2656,8 @@ export default function AdminPrPage() {
                     </p>
                   </div>
                 </button>
+
+                {x.mancante > 0 && <div className="-mt-1 px-4 pb-3">{scriviSoldi(x)}</div>}
 
                 {aperto === x.pr_id && (
                   <div className="border-t border-white/10 px-4 py-4">
@@ -2732,7 +2882,7 @@ export default function AdminPrPage() {
               </div>
             ))}
 
-            {!cercato && prNonAgganciati.length > 0 && (
+            {!cercato && !soloDebito && prNonAgganciati.length > 0 && (
               <button
                 onClick={() => setMostraNonAgganciati((v) => !v)}
                 className="border border-white/10 px-4 py-3 font-tech text-[10px] uppercase tracking-[0.2em] text-brand-gray transition-colors hover:text-white"
@@ -3401,6 +3551,7 @@ export default function AdminPrPage() {
                           )}
                           {x.residue > 0 ? ` · ${x.residue} ancora in mano` : ""}
                         </p>
+                        {x.mancante > 0 && <div className="mt-2.5">{scriviSoldi(x)}</div>}
                       </div>
                     );
                   })}
