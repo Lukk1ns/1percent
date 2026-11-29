@@ -20,6 +20,7 @@ import {
   numeroCliente,
 } from "@/lib/biglietto-cliente";
 import { ORDINALI, PUNTI_PER_VENDITA, SOGLIE_STELLE, fmtPunti, statoStelle } from "@/lib/punti";
+import { conSerateAperte } from "@/lib/serata-aperta";
 
 type EventoAdmin = {
   event_id: string;
@@ -771,7 +772,9 @@ export default function AdminPrPage() {
     // Il database le manda dalla più lontana, e così si apriva sempre
     // l'ultima in calendario: in cima va quella che arriva prima, poi le
     // altre in ordine di data, in fondo le già fatte dalla più recente.
-    const lista: EventoAdmin[] = [...(evRes.data ?? [])].sort((a, b) =>
+    // "Già fatta" solo 12 ore dopo l'inizio (lib/serata-aperta.ts): senza
+    // ora di fine il database la chiude appena comincia.
+    const lista: EventoAdmin[] = conSerateAperte([...((evRes.data ?? []) as EventoAdmin[])]).sort((a, b) =>
       a.passato !== b.passato
         ? Number(a.passato) - Number(b.passato)
         : a.passato

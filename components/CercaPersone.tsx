@@ -22,6 +22,7 @@ import {
 } from "@/lib/persone";
 import { MandaBiglietto } from "@/components/MandaBiglietto";
 import { annullaBiglietto } from "@/lib/annulla-biglietto";
+import { conSerateAperte } from "@/lib/serata-aperta";
 
 /**
  * LA LISTA MEMBRI CHE SI CERCA (15-16 ott). Sta nella dashboard, al
@@ -144,7 +145,8 @@ export function CercaPersone() {
       }
 
       // I biglietti si leggono una serata alla volta, tutte insieme.
-      const serate = (serateRes.data ?? []) as Serata[];
+      // "Già fatta" solo 12 ore dopo l'inizio, come nel pannello Prevendite.
+      const serate = conSerateAperte((serateRes.data ?? []) as Serata[]);
       if (serateRes.error) saltati.push("biglietti");
       const perSerata = await Promise.all(
         serate.map((s) => supabase.rpc("admin_presales", { p_event: s.event_id })),
