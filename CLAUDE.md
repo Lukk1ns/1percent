@@ -4,6 +4,12 @@
 
 ## ⚠️ Leggi prima di tutto
 
+**SCRIVI AL PR CHE DEVE I SOLDI (29 nov, `/admin/pr`, commit 14a85fe, NESSUNO SCRIPT).** Luka: *"sui pr che non hanno consegnato i
+soldi dovrei avere modo di scrivergli sul cel"*. Scheda PR: riquadro rosso **"chi deve ancora i soldi · N pr · totale"** = filtro (anche
+non agganciati, dal debito più alto). Sotto ogni PR con `mancante > 0` (lista e Classifica): **whatsapp · chiedi X €** (promemoria
+`messaggioSoldiPR` in `lib/whatsapp.ts`: serata, giorno, cifra, biglietti in attesa) + **chiama** + numero. Numeri da
+`admin_crew_answers` (41, `profiles.phone`). "scritto ✓ ora" in `localStorage` (`pr_soldi_scritti`, per serata), non nel DB.
+
 **LA SERATA NON SPARISCE PIÙ ALL'ORA D'INIZIO (29 nov, `lib/serata-aperta.ts`, commit 32cf32c, NESSUNO SCRIPT).** Luka alle 15:25
 della DAY-OFF: *"mi è sparito lo specchietto della domenica, ma sto ancora segnando prevendite"*. `admin_pr_eventi` dà `passato =
 coalesce(ends_at, starts_at) < now()`: senza ora di fine la serata è "GIÀ FATTA" nel minuto in cui comincia (disabilitata nel menu,
