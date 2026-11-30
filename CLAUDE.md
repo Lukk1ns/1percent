@@ -4,6 +4,13 @@
 
 ## ⚠️ Leggi prima di tutto
 
+**L'OMAGGIO NON SI DICE AL CLIENTE (30 nov, commit 5f814e0, NESSUNO SCRIPT).** Luka: *"chi ha l'omaggio non vede che ha l'omaggio,
+ma ha un biglietto valido come tutti gli altri"*. Sul link `/biglietto/<token>` la fascia `OMAGGIO` (solo quella esatta, script 36)
+si legge **PREVENDITA**; il messaggio WhatsApp di `testoOmaggio` ora dice "Ecco il tuo biglietto per…" come una vendita. Nel DB resta
+`tier_label 'OMAGGIO'`: pannello, porta e conti lo vedono come prima. Vale anche per gli omaggi già fatti (è solo la pagina).
+`OMAGGIO DONNA` / `SHOT OMAGGIO` (liste) non toccati. ⚠️ La RPC `biglietto` manda ancora `OMAGGIO` al browser (si vede solo dagli
+strumenti sviluppatore): per toglierlo anche da lì serve uno script.
+
 **"RIENTRA" È UN TASTO (30 nov, `app/page.tsx`, NESSUNO SCRIPT).** Una PR già iscritta non trovava come rientrare: in home il
 rientro era una scritta grigia da 10px sotto il tasto rosso, e il riquadro "Vuoi vederla nitida?" sotto la locandina aveva solo
 "Iscriviti". Ora in tutti e due c'è il tasto bordato **"Sei già iscritto? Rientra →"** (`/login`). Fotografato a 390px.
