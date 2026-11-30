@@ -386,6 +386,14 @@ export default function Home() {
                         </Link>
                       </>
                     )}
+                    {/* 30 nov: una PR già iscritta non trovava come rientrare —
+                        qui c'era solo "Iscriviti". Il rientro va visibile come un tasto. */}
+                    <Link
+                      href="/login"
+                      className="mt-3 block border border-white/35 px-5 py-3.5 text-center font-tech text-[11px] uppercase tracking-[0.3em] text-white transition-colors hover:bg-white/10 sm:max-w-sm"
+                    >
+                      Sei già iscritto? Rientra →
+                    </Link>
                   </div>
                 )}
 
@@ -519,14 +527,19 @@ export default function Home() {
                   Iscriviti o unisciti a noi
                 </Link>
               )}
-              <div className="mt-4 flex flex-col gap-2 font-tech text-[10px] uppercase tracking-[0.25em] sm:flex-row sm:items-center sm:justify-between">
-                <Link href="/login" className="text-brand-gray hover:text-white">
-                  già dentro? rientra →
-                </Link>
-                {!SOLO_SU_INVITO && (
-                  <span className="text-brand-gray/50">30 secondi, nessun nome vero</span>
-                )}
-              </div>
+              {/* Era una scritta grigia minuscola sotto il tasto rosso: non la vedeva
+                  nessuno (30 nov, PR che non riusciva a rientrare). Ora è un tasto. */}
+              <Link
+                href="/login"
+                className="mt-3 block border border-white/35 px-5 py-4 text-center font-tech text-xs uppercase tracking-[0.3em] text-white transition-colors hover:bg-white/10"
+              >
+                Sei già iscritto? Rientra →
+              </Link>
+              {!SOLO_SU_INVITO && (
+                <p className="mt-4 font-tech text-[10px] uppercase tracking-[0.25em] text-brand-gray/50">
+                  30 secondi, nessun nome vero
+                </p>
+              )}
             </>
           )}
         </div>

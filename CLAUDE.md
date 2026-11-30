@@ -4,6 +4,10 @@
 
 ## ⚠️ Leggi prima di tutto
 
+**"RIENTRA" È UN TASTO (30 nov, `app/page.tsx`, NESSUNO SCRIPT).** Una PR già iscritta non trovava come rientrare: in home il
+rientro era una scritta grigia da 10px sotto il tasto rosso, e il riquadro "Vuoi vederla nitida?" sotto la locandina aveva solo
+"Iscriviti". Ora in tutti e due c'è il tasto bordato **"Sei già iscritto? Rientra →"** (`/login`). Fotografato a 390px.
+
 **SCRIVI AL PR CHE DEVE I SOLDI (29 nov, `/admin/pr`, commit 14a85fe, NESSUNO SCRIPT).** Luka: *"sui pr che non hanno consegnato i
 soldi dovrei avere modo di scrivergli sul cel"*. Scheda PR: riquadro rosso **"chi deve ancora i soldi · N pr · totale"** = filtro (anche
 non agganciati, dal debito più alto). Sotto ogni PR con `mancante > 0` (lista e Classifica): **whatsapp · chiedi X €** (promemoria
