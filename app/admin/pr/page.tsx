@@ -1658,11 +1658,10 @@ export default function AdminPrPage() {
   }): string {
     const quando = ev ? `${giornoEData(ev.starts_at)} ${dataLunga(ev.starts_at)}` : "";
     const base =
-      (o.vendita
+      // Omaggio e vendita segnata: stesso testo di un biglietto qualsiasi.
+      // Che sia un omaggio al cliente non si dice (Luka, 30 nov 2026).
+      (o.vendita || o.euro === null
         ? `Ciao ${o.nome}! Ecco il tuo biglietto per ${ev?.nome ?? "la serata"}` +
-          `${quando ? ` — ${quando}` : ""}.\n\n`
-        : o.euro === null
-        ? `Ciao ${o.nome}! Ecco il tuo ingresso omaggio per ${ev?.nome ?? "la serata"}` +
           `${quando ? ` — ${quando}` : ""}.\n\n`
         : `Ciao ${o.nome}! Ecco la tua prenotazione per ${ev?.nome ?? "la serata"}` +
           `${quando ? ` — ${quando}` : ""}.\n` +
