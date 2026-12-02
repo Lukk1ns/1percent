@@ -10,6 +10,7 @@ import { accentoSerata, dataLunga, giornoEData, ora } from "@/lib/eventi";
 import { delegaPerLocale, forseUnder16 } from "@/lib/event";
 import { PiuPunti } from "@/components/Stelle";
 import { MandaBiglietto } from "@/components/MandaBiglietto";
+import { Tavoli } from "@/components/Tavoli";
 import { annullaBiglietto } from "@/lib/annulla-biglietto";
 import {
   apriChatCliente,
@@ -1044,6 +1045,10 @@ export default function PrEventoPage({ params }: { params: Promise<{ evento: str
             </form>
           )}
         </div>
+
+        {/* I tavoli che Luka o un manager gli hanno assegnato (script 70).
+            Per la direzione no: i tavoli stanno nel pannello. */}
+        {!r.senza_limite && <Tavoli key={evento} evento={evento} soloMiei onCambio={carica} />}
 
         {/* I suoi clienti */}
         <div id="tuoi" className="mt-8 scroll-mt-4">

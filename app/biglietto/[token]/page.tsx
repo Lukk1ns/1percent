@@ -4,7 +4,7 @@ import { use, useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { createClient } from "@/lib/supabase/client";
 import { graficaBigliettoUrl } from "@/lib/biglietto";
-import { inCassa } from "@/lib/biglietto-cliente";
+import { inCassa, tavoloDaEtichetta } from "@/lib/biglietto-cliente";
 import { dataLunga, ora } from "@/lib/eventi";
 import { DELEGA_UNDER16_URL, delegaPerLocale } from "@/lib/event";
 
@@ -139,12 +139,15 @@ export default function BigliettoPage({ params }: { params: Promise<{ token: str
   const usato = b.stato === "usata";
   const spento = annullato || usato;
   // Prenotazione: il biglietto è valido, ma la serata si paga in porta
-  const euro = inCassa(b.tier_label);
+  // Il tavolo (script 70): stessa idea, e in più chi paga per tutti.
+  const tavolo = tavoloDaEtichetta(b.tier_label);
+  const euro = inCassa(b.tier_label) ?? tavolo?.euro ?? null;
   const grafica = b.ticket_key ? graficaBigliettoUrl(b.ticket_key, b.ticket_v) : null;
   // L'omaggio della direzione (script 36) al cliente non si dice: sul suo
   // link è una prevendita come le altre. "OMAGGIO" resta solo nel pannello.
   // Luka, 30 nov 2026. Le liste "OMAGGIO DONNA" / "SHOT OMAGGIO" non c'entrano.
-  const etichetta = b.tier_label === "OMAGGIO" ? "PREVENDITA" : b.tier_label;
+  const etichetta =
+    b.tier_label === "OMAGGIO" ? "PREVENDITA" : tavolo ? `TAVOLO ${tavolo.numero}` : b.tier_label;
 
   /** Il QR e il nome: appoggiati sulla grafica se c'è, da soli se manca. */
   const codice = (
@@ -245,7 +248,9 @@ export default function BigliettoPage({ params }: { params: Promise<{ token: str
               </p>
               {euro !== null && (
                 <p className="mt-2 font-display text-xl uppercase leading-none text-white">
-                  all&apos;ingresso paghi {euro} € in cassa
+                  {tavolo?.tutto
+                    ? `all'ingresso paghi tu tutto il tavolo: ${euro} € in cassa`
+                    : `all'ingresso paghi ${euro} € in cassa`}
                 </p>
               )}
             </div>

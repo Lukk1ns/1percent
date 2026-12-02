@@ -1,8 +1,40 @@
 # Progetto "1%" — Portale dell'organizzazione
 
-> Ultimo aggiornamento: 27 novembre 2026
+> Ultimo aggiornamento: 2 dicembre 2026
 
 ## ⚠️ Leggi prima di tutto
+
+**I TAVOLI CON I BIGLIETTI (2 dic, `supabase/70_tavoli.sql`, `components/Tavoli.tsx`).** Luka: *"possibilità per i pr di fare
+i tavoli con biglietti diversi ma sempre da scannerizzare all'ingresso, così possono entrare insieme o ognuno per i fatti suoi...
+solo io o i miei collaboratori apriamo il tavolo (nome, numero, persone, soldi; occhio che si aggiunge qualcuno all'ultimo), poi
+lo assegno a un PR che aggiunge i nomi e invia le prevendite speciali tavolo"*. Decisioni sue: **aprono e cambiano Luka e gli
+account manager**; soldi = **già incassati (caparra o tutto) e/o in cassa**, dove il QR dice cosa paga **ognuno** oppure **uno
+paga tutto il tavolo**; **tavolo pieno → il PR si ferma**, i posti li alzano Luka/manager (tasto "+ 1 posto"); **i biglietti del
+tavolo contano per stelle e ingresso omaggio del PR**.
+- **Biglietto = riga vera in `presales`** (stesso QR, porta, lista offline, `/biglietto`), come omaggio/prenotazione: `pr_id` null,
+  `da_admin`, **prezzo 0**, già `attiva`, `attivata_da 'tavolo N'` → non mangia il blocchetto e non fa debito al PR. Legame in
+  **`tavoli_posti`** (presale → tavolo + `quota` in cassa): `presales` non cambia. Tabelle `tavoli` (numero unico per serata fra i
+  vivi, `totale`, `gia_incassato`, `in_cassa` ognuno/uno, `pagante`, `pr_id` con `on update cascade`) e **`tavoli_registro`**
+  (chi ha fatto cosa, append-only con trigger).
+- **I soldi in cassa viaggiano nella scritta** (come il 50): `TAVOLO 7` · `TAVOLO 7 · 20 € IN CASSA` · `TAVOLO 7 · 600 € IN CASSA ·
+  TUTTO IL TAVOLO` · `TAVOLO 7 · PAGA GIULIA ROSSI`. Le rifà `_tavolo_ricalcola` a ogni cambio, **solo sui non entrati**: resto =
+  totale − già presi − quote di chi è entrato, **arrotondato all'euro in su**, diviso i posti non ancora entrati (ognuno) o tutto a
+  chi paga (uno; se manca o è tolto paga il primo in lista). Il sito le legge con **`tavoloDaEtichetta` / `euroInCassa`** in
+  `lib/biglietto-cliente.ts`: se cambi le scritte, cambiale lì. `inCassa()` resta solo per le prenotazioni (tessera del pannello).
+- RPC: `tavoli_info`, `tavoli_lista` (gestori tutto coi soldi; PR solo i suoi, soldi a null), `pr_miei_tavoli`, `tavolo_nomi`,
+  `tavolo_salva` (apre/cambia, `posti_pochi` se meno dei nomi), `tavolo_aggiungi` (PR del tavolo/gestori; `pieno`, `gia_presente`
+  forzabile solo dai gestori), `tavolo_pagante` (anche il PR; `gia_pagato` se chi pagava è entrato), `tavolo_togli` (solo gestori,
+  annulla il biglietto), `tavolo_annulla` (**solo Luka**, `gia_entrati` se qualcuno è dentro), `tavolo_storia`.
+- **Riscritte** (copie esatte + i biglietti dei tavoli assegnati al PR): `pr_punti`, `admin_pr_punti` (38), `pr_ingresso`,
+  `admin_pr_ingressi` (40) e **`porta_checkin` (ultima definizione ora = 70**, copia del 42 cambiata solo nel conto del pass PR →
+  `_pr_vendute_ingresso`). Il trigger del 65 lascia passare le scritte TAVOLO (guarda solo `^PRENOTAZIONE`).
+- Sito: scheda **Tavoli** in `/admin/pr` (+ riquadro viola "N persone ai tavoli", tolte dagli omaggi), sezione in `/manager`, sezione
+  "i tuoi tavoli" in `/pr/<serata>` (`soloMiei`, filtra per il suo id anche se è manager) e riquadro su `/pr` (`MieiTavoli`). Porta:
+  schermo azzurro "tavolo 7 · passa / PAGA 20 €" o "tutto il tavolo · in cassa"; chi non paga → verde con la scritta. Messaggio
+  WhatsApp: "Sei al TAVOLO 7… puoi entrare insieme agli altri o per conto tuo".
+- PGlite **80/80** (`base.sql` finto Supabase + trigger 41/65 veri). Build ok, riquadro fotografato a 390px con dati finti. Senza lo
+  script il pannello dice cosa incollare e il PR non vede niente. **PENDING Luka: incollare il 70** (verifica: `tavoli_info` → 42501/
+  "Non autorizzato" = c'è).
 
 **L'OMAGGIO NON SI DICE AL CLIENTE (30 nov, commit 5f814e0, NESSUNO SCRIPT).** Luka: *"chi ha l'omaggio non vede che ha l'omaggio,
 ma ha un biglietto valido come tutti gli altri"*. Sul link `/biglietto/<token>` la fascia `OMAGGIO` (solo quella esatta, script 36)

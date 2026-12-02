@@ -49,6 +49,45 @@ export function inCassa(tierLabel: string | null | undefined): number | null {
 }
 
 /**
+ * Il biglietto di un tavolo (`supabase/70_tavoli.sql`). Come la
+ * prenotazione, quello che si paga in porta sta nel nome della fascia,
+ * così la porta lo legge anche dalla lista scaricata senza campo:
+ *
+ *   TAVOLO 7                                     niente da pagare
+ *   TAVOLO 7 · 20 € IN CASSA                     ognuno la sua parte
+ *   TAVOLO 7 · 200 € IN CASSA · TUTTO IL TAVOLO  chi paga per tutti
+ *   TAVOLO 7 · PAGA GIULIA ROSSI                 gli altri, se paga uno
+ *
+ * Le scritte le fa `_tavolo_ricalcola` nello script: se cambiano lì,
+ * vanno cambiate qui. Il numero del tavolo non contiene mai "·".
+ */
+export type InfoTavolo = {
+  numero: string;
+  /** Quanto paga in cassa questa persona; null = niente. */
+  euro: number | null;
+  /** Paga lei per tutto il tavolo. */
+  tutto: boolean;
+  /** Il tavolo lo paga un altro: il suo nome. */
+  paga: string | null;
+};
+
+export function tavoloDaEtichetta(tierLabel: string | null | undefined): InfoTavolo | null {
+  if (!tierLabel?.startsWith("TAVOLO ")) return null;
+  let m = tierLabel.match(/^TAVOLO (.+?) · (\d+) € IN CASSA · TUTTO IL TAVOLO$/);
+  if (m) return { numero: m[1], euro: Number(m[2]), tutto: true, paga: null };
+  m = tierLabel.match(/^TAVOLO (.+?) · (\d+) € IN CASSA$/);
+  if (m) return { numero: m[1], euro: Number(m[2]), tutto: false, paga: null };
+  m = tierLabel.match(/^TAVOLO (.+?) · PAGA (.+)$/);
+  if (m) return { numero: m[1], euro: null, tutto: false, paga: m[2] };
+  return { numero: tierLabel.slice("TAVOLO ".length), euro: null, tutto: false, paga: null };
+}
+
+/** Quanto si paga in porta: prenotazione o tavolo. null = niente. */
+export function euroInCassa(tierLabel: string | null | undefined): number | null {
+  return inCassa(tierLabel) ?? tavoloDaEtichetta(tierLabel)?.euro ?? null;
+}
+
+/**
  * Il messaggio col biglietto.
  *
  * Se il cliente potrebbe avere meno di 16 anni la sera della serata, il
@@ -63,11 +102,22 @@ export function messaggioBiglietto(
   delega?: { serve: boolean; url: string },
 ): string {
   const euro = inCassa(b.tier_label);
-  const base =
-    (euro === null
+  const tavolo = tavoloDaEtichetta(b.tier_label);
+  const testa = tavolo
+    ? `Ciao ${b.nome}! Ecco il tuo biglietto per ${evento} — ${quando}.\n` +
+      `Sei al TAVOLO ${tavolo.numero}.\n` +
+      (tavolo.euro !== null && tavolo.tutto
+        ? `All'ingresso paghi tu per tutto il tavolo: ${tavolo.euro} € in cassa.\n`
+        : tavolo.euro !== null
+          ? `All'ingresso paghi ${tavolo.euro} € in cassa.\n`
+          : "") +
+      `Puoi entrare insieme agli altri o per conto tuo: il biglietto è solo tuo.\n\n`
+    : euro === null
       ? `Ciao ${b.nome}! Ecco il tuo biglietto per ${evento} — ${quando}.\n\n`
       : `Ciao ${b.nome}! Ecco la tua prenotazione per ${evento} — ${quando}.\n` +
-        `All'ingresso paghi ${euro} € in cassa.\n\n`) +
+        `All'ingresso paghi ${euro} € in cassa.\n\n`;
+  const base =
+    testa +
     `${linkBiglietto(b.token)}\n\n` +
     `Fallo scansionare all'ingresso, non serve stamparlo. ` +
     `Ricordati il documento fisico, non la foto sul telefono: serve a tutti.`;

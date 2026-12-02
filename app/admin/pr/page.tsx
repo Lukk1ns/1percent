@@ -11,11 +11,13 @@ import { downscaleImage } from "@/lib/downscale";
 import { CinqueStelle } from "@/components/Stelle";
 import { MandaBiglietto } from "@/components/MandaBiglietto";
 import { annullaBiglietto } from "@/lib/annulla-biglietto";
+import { Tavoli } from "@/components/Tavoli";
 import {
   apriChatCliente,
   cercaBiglietti,
   inCassa,
   linkBiglietto,
+  tavoloDaEtichetta,
   messaggioBiglietto,
   numeroCliente,
 } from "@/lib/biglietto-cliente";
@@ -490,7 +492,7 @@ function RigaBiglietto({
           <p className="mt-1 font-tech text-[10px] uppercase tracking-[0.15em] text-brand-gray">
             {Number(b.prezzo) > 0
               ? `${b.tier_label} · ${euro(b.prezzo)}${conPr ? ` · ${b.pr_alias}` : ""}`
-              : inCassa(b.tier_label) !== null
+              : inCassa(b.tier_label) !== null || tavoloDaEtichetta(b.tier_label)
                 ? b.tier_label
                 : `${b.tier_label} · regalato da te`}
             {b.telefono ? ` · ${b.telefono}` : ""}
@@ -639,7 +641,7 @@ export default function AdminPrPage() {
   const [qrPos, setQrPos] = useState<number>(80);
   const [perFascia, setPerFascia] = useState<PerFascia[]>([]);
   const [scheda, setScheda] = useState<
-    "pr" | "classifica" | "biglietti" | "registro" | "manager" | "prezzi" | "grafica"
+    "pr" | "classifica" | "biglietti" | "tavoli" | "registro" | "manager" | "prezzi" | "grafica"
   >("pr");
   // Le stelle dei PR (30 set). Null finché 38_punti_pr.sql non è
   // incollato: la classifica della serata va avanti come prima.
@@ -1802,7 +1804,11 @@ export default function AdminPrPage() {
   // porta: si contano a parte, con quanto deve avere la cassa.
   const aZero = biglietti.filter((b) => Number(b.prezzo) === 0 && b.stato !== "annullata");
   const prenotazioni = aZero.filter((b) => inCassa(b.tier_label) !== null);
-  const omaggiVivi = aZero.length - prenotazioni.length;
+  // I biglietti dei tavoli (script 70) sono anche loro a zero euro: non
+  // sono omaggi, i soldi del tavolo stanno nella scheda Tavoli.
+  const aiTavoli = aZero.filter((b) => tavoloDaEtichetta(b.tier_label) !== null);
+  const aiTavoliEntrati = aiTavoli.filter((b) => b.stato === "usata").length;
+  const omaggiVivi = aZero.length - prenotazioni.length - aiTavoli.length;
   const prenotazioniEntrate = prenotazioni.filter((b) => b.stato === "usata");
   const incassatoInPorta = prenotazioniEntrate.reduce((s, b) => s + (inCassa(b.tier_label) ?? 0), 0);
   const vendutePagate = Math.max((cruscotto?.vendute ?? 0) - aZero.length, 0);
@@ -2042,6 +2048,25 @@ export default function AdminPrPage() {
                 bordo={cruscotto.in_attesa > 0 ? "border-amber-400/40" : undefined}
               />
             </div>
+
+            {aiTavoli.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setScheda("tavoli");
+                  document.getElementById("schede")?.scrollIntoView({ behavior: "smooth" });
+                }}
+                className="mt-3 block w-full border border-violet-400/40 px-4 py-3 text-left hover:bg-violet-400/5"
+              >
+                <p className="font-tech text-[10px] uppercase tracking-[0.15em] text-violet-300">
+                  {aiTavoli.length} person{aiTavoli.length === 1 ? "a" : "e"} ai tavoli · entrate{" "}
+                  {aiTavoliEntrati}
+                </p>
+                <p className="mt-1 text-[12px] leading-relaxed text-white/80">
+                  Non sono omaggi né prevendite: soldi e nomi nella scheda <strong>Tavoli</strong> →
+                </p>
+              </button>
+            )}
 
             {prenotazioni.length > 0 && (
               <div className="mt-3 border border-sky-400/40 px-4 py-3">
@@ -2481,6 +2506,7 @@ export default function AdminPrPage() {
               ["pr", "PR"],
               ["classifica", "Classifica"],
               ["biglietti", `Biglietti (${biglietti.length})`],
+              ["tavoli", "Tavoli"],
               ["registro", "Soldi"],
               ["manager", "Manager"],
               ["prezzi", "Prezzi"],
@@ -2500,6 +2526,12 @@ export default function AdminPrPage() {
             </button>
           ))}
         </div>
+
+        {scheda === "tavoli" && evento && (
+          <div className="mt-5">
+            <Tavoli key={evento} evento={evento} onCambio={carica} />
+          </div>
+        )}
 
         {scheda === "pr" && (
           <div className="mt-5 flex flex-col gap-2">

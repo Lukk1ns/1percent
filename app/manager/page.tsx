@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { accentoSerata, dataLunga, giornoEData } from "@/lib/eventi";
+import { Tavoli } from "@/components/Tavoli";
 
 /**
  * L'area degli Account Manager.
@@ -541,6 +542,13 @@ export default function ManagerPage() {
                     </div>
                   ))}
                 </div>
+              </div>
+            )}
+
+            {/* I tavoli (script 70): i manager li aprono e li cambiano come Luka */}
+            {serata && (
+              <div className="mt-10 border-t border-white/10 pt-6">
+                <Tavoli key={serata} evento={serata} />
               </div>
             )}
 

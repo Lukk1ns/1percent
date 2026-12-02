@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { accentoSerata, dataLunga, giornoEData } from "@/lib/eventi";
 import { ProfiloStelle } from "@/components/Stelle";
+import { MieiTavoli } from "@/components/Tavoli";
 import { ChiediNumero } from "@/components/ChiediNumero";
 
 type EventoPR = {
@@ -416,6 +417,9 @@ export default function PrPage() {
             </span>
           </Link>
         )}
+
+        {/* I tavoli che gli hanno assegnato (script 70) */}
+        {!stato.sono_admin && <MieiTavoli />}
 
         {/* La guida in PDF: due minuti, e il portale diventa un'icona
             sul telefono. Girata anche su WhatsApp ai nuovi PR. */}

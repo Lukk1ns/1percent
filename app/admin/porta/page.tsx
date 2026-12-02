@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { accentoSerata, giornoEData, ora } from "@/lib/eventi";
 import { preparaAudio, suonaAttenzione, suonaNo, suonaOk } from "@/lib/suoni";
-import { inCassa } from "@/lib/biglietto-cliente";
+import { euroInCassa, tavoloDaEtichetta } from "@/lib/biglietto-cliente";
 import { OGNI_EXTRA, QR_PAPION } from "@/lib/papion-pr";
 import {
   type BigliettoLocale,
@@ -420,7 +420,7 @@ export default function PortaPage() {
       // (o da incassare, la prenotazione), di più
       const analcolico = r.esito === "ok" && r.tier_label === "SHOT OMAGGIO" && r.minorenne === true;
       const quanto =
-        (r.esito === "ok" && inCassa(r.tier_label) === null && !analcolico) || r.esito === "pr_ok" ? 1200 : 5200;
+        (r.esito === "ok" && euroInCassa(r.tier_label) === null && !analcolico) || r.esito === "pr_ok" ? 1200 : 5200;
       if (timerEsito.current) clearTimeout(timerEsito.current);
       timerEsito.current = setTimeout(chiudiEsito, quanto);
     },
@@ -1105,7 +1105,9 @@ function Risposta({
   const nome = [esito.nome, esito.cognome].filter(Boolean).join(" ");
   // La prenotazione passa, ma prima paga: schermo azzurro, cifra gigante,
   // così chi sta alla cassa non la scambia per un verde qualsiasi.
-  const euro = esito.esito === "ok" ? inCassa(esito.tier_label) : null;
+  const euro = esito.esito === "ok" ? euroInCassa(esito.tier_label) : null;
+  // Il tavolo (script 70) passa allo stesso modo: chi paga per tutti lo dice.
+  const tavolo = tavoloDaEtichetta(esito.tier_label);
 
   if (euro !== null) {
     return (
@@ -1113,9 +1115,13 @@ function Risposta({
         onClick={onChiudi}
         className="absolute inset-0 z-20 flex w-full flex-col items-center justify-center bg-sky-400 px-6 text-center text-black"
       >
-        <p className="font-tech text-xs uppercase tracking-[0.25em]">prenotazione · passa</p>
+        <p className="font-tech text-xs uppercase tracking-[0.25em]">
+          {tavolo ? `tavolo ${tavolo.numero} · passa` : "prenotazione · passa"}
+        </p>
         <p className="mt-3 font-display text-7xl uppercase leading-none">PAGA {euro} €</p>
-        <p className="mt-2 font-display text-2xl uppercase leading-none">in cassa</p>
+        <p className="mt-2 font-display text-2xl uppercase leading-none">
+          {tavolo?.tutto ? "tutto il tavolo · in cassa" : "in cassa"}
+        </p>
         {nome && (
           <p className="mt-6 font-display text-3xl uppercase leading-tight">{nome}</p>
         )}
