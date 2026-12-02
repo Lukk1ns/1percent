@@ -4,6 +4,22 @@
 
 ## ⚠️ Leggi prima di tutto
 
+**TAVOLI: COME SI PAGA LO SEGNA IL PR (2 dic, `supabase/71_tavoli_soldi_pr.sql`).** Luka, subito dopo il 70: *"il PR segni che ha
+già ritirato lui i soldi e quanti... il pagamento lasciamolo segnare al PR, se paga in cassa o come"* + *"apri tavolo in grande
+sotto vendi prevendita con un altro colore"*.
+- Il PR del tavolo, nella scheda del tavolo (riquadro viola **come si paga**): **soldi già presi da lui** (scrive il totale, non la
+  differenza) + **ognuno / paga tutto uno** → `pr_tavolo_pagamento(tavolo, in_cassa, preso)`; `sotto_consegnato` se scende sotto
+  quello che ha già dato. Il prezzo del tavolo resta di Luka/manager. Ora il PR vede prezzo e già presi (`tavoli_lista` rifatta:
+  colonne `preso_pr`, `soldi_pr` jsonb `[{pr_id, alias, preso, in_mano}]`; drop + create).
+- **Registro `tavoli_soldi`** (append-only, trigger che lascia passare solo il cambio di `pr_id` del rientro): `preso` ±X dal PR,
+  `consegnato` −X quando **Luka o un manager** premono **ricevuti** sul tavolo (`tavolo_soldi_ricevuti(tavolo, pr, importo)`;
+  `troppo`, `da_te` = manager che ritira da sé). **Se ritira un manager scrive anche `am_movimenti` (raccolta, nota "tavolo N ·
+  nome")** → resta a carico suo e Luka lo scarica dalla scheda Manager come sempre. `_tavolo_conti` toglie dal resto in cassa anche
+  i soldi presi dai PR. `tavolo_annulla` → `soldi_pr` se un PR ha ancora soldi del tavolo.
+- Pannello: tasto viola grande **"Apri un tavolo →"** sotto "Vendi una prevendita" (apre la scheda Tavoli col modulo già aperto,
+  `apriSubito` + `key`); nel riepilogo tavoli riga rossa "X € in mano ai PR". ⚠️ Dopo il 71 **non rieseguire il 70 da solo**
+  (rifà `_tavolo_conti`/`tavoli_lista` vecchie): se serve, 70 e poi 71. PGlite **37/37** sopra il 70. **PENDING Luka: incollare il 71.**
+
 **I TAVOLI CON I BIGLIETTI (2 dic, `supabase/70_tavoli.sql`, `components/Tavoli.tsx`).** Luka: *"possibilità per i pr di fare
 i tavoli con biglietti diversi ma sempre da scannerizzare all'ingresso, così possono entrare insieme o ognuno per i fatti suoi...
 solo io o i miei collaboratori apriamo il tavolo (nome, numero, persone, soldi; occhio che si aggiunge qualcuno all'ultimo), poi

@@ -643,6 +643,9 @@ export default function AdminPrPage() {
   const [scheda, setScheda] = useState<
     "pr" | "classifica" | "biglietti" | "tavoli" | "registro" | "manager" | "prezzi" | "grafica"
   >("pr");
+  // Il tasto grande "Apri un tavolo": ogni tocco fa rinascere la scheda
+  // Tavoli col modulo già aperto.
+  const [apriTavolo, setApriTavolo] = useState(0);
   // Le stelle dei PR (30 set). Null finché 38_punti_pr.sql non è
   // incollato: la classifica della serata va avanti come prima.
   const [punti, setPunti] = useState<RigaPunti[] | null>(null);
@@ -2136,7 +2139,7 @@ export default function AdminPrPage() {
             <p className="mt-3 text-[10px] leading-relaxed text-brand-gray/60">
               {cruscotto.pr_attivi} PR con prevendite in mano
               {cruscotto.pr_in_debito > 0 && `, di cui ${cruscotto.pr_in_debito} devono ancora portare i soldi`}
-              . Tavoli e omaggi non sono ancora nel conto: arrivano con la Fase 3.
+              . Omaggi, prenotazioni e tavoli sono contati a parte (i tavoli nella loro scheda).
             </p>
           </section>
         )}
@@ -2155,6 +2158,29 @@ export default function AdminPrPage() {
               valido subito. I soldi finiscono già in cassa.
             </p>
           </Link>
+        )}
+
+        {/* ═══════════ TAVOLI ═══════════ Luka: "in grande, con un altro colore, così lo vedo subito" */}
+        {ev && (
+          <button
+            type="button"
+            onClick={() => {
+              setApriTavolo((n) => n + 1);
+              setScheda("tavoli");
+              setTimeout(
+                () => document.getElementById("schede")?.scrollIntoView({ behavior: "smooth" }),
+                50,
+              );
+            }}
+            className="mt-3 block w-full border-2 border-violet-400 bg-violet-400/10 px-5 py-5 text-left transition-colors hover:bg-violet-400/20"
+          >
+            <p className="font-display text-2xl uppercase leading-none text-white">Apri un tavolo →</p>
+            <p className="mt-2 text-[12px] leading-relaxed text-white/70">
+              Numero, nome, persone e soldi; poi lo dai a un PR che mette i nomi e manda un biglietto a
+              testa.
+              {aiTavoli.length > 0 && ` Stasera: ${aiTavoli.length} persone ai tavoli.`}
+            </p>
+          </button>
         )}
 
         {/* ═══════════ OMAGGI ═══════════
@@ -2529,7 +2555,12 @@ export default function AdminPrPage() {
 
         {scheda === "tavoli" && evento && (
           <div className="mt-5">
-            <Tavoli key={evento} evento={evento} onCambio={carica} />
+            <Tavoli
+              key={`${evento}-${apriTavolo}`}
+              evento={evento}
+              apriSubito={apriTavolo > 0}
+              onCambio={carica}
+            />
           </div>
         )}
 

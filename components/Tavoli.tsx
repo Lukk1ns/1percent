@@ -44,6 +44,9 @@ type Tavolo = {
   entrati: number;
   totale: number | null;
   gia_incassato: number | null;
+  /** Script 71: soldi del tavolo presi dai PR. Undefined = 71 non incollato. */
+  preso_pr?: number | null;
+  soldi_pr?: SoldiPr[] | null;
   in_cassa: "ognuno" | "uno";
   quota: number;
   pagante_nome: string | null;
@@ -77,6 +80,8 @@ type Nome = {
   created_at: string;
   usata_at: string | null;
 };
+
+type SoldiPr = { pr_id: string; alias: string; preso: number; in_mano: number };
 
 type SceltaPr = { pr_id: string; alias: string; nome: string | null; agganciato?: boolean };
 
@@ -135,6 +140,10 @@ const ESITI: Record<string, string> = {
   gia_entrato: "È già entrato: non si toglie.",
   gia_entrati: "Qualcuno è già entrato: il tavolo non si annulla più.",
   non_trovato: "Non trovato.",
+  sotto_consegnato: "Non puoi scendere sotto quello che hai già consegnato.",
+  troppo: "È più di quello che ha in mano.",
+  da_te: "I soldi che hai preso tu li porti tu a Luka: li segna lui.",
+  soldi_pr: "Un PR ha ancora in mano soldi di questo tavolo: prima segnali ricevuti (o il PR li corregge).",
 };
 
 function spiega(esito: string): string {
@@ -160,6 +169,12 @@ function rigaStoria(s: Storia): string {
   if (s.cosa === "nome") return `+ ${d.nome} ${d.cognome}`;
   if (s.cosa === "toglie") return `− tolto ${d.nome} ${d.cognome}`;
   if (s.cosa === "pagante") return "cambiato chi paga per tutti";
+  if (s.cosa === "pagamento")
+    return `il pr: ha preso ${euro(Number(d.preso))} (prima ${euro(Number(d.preso_prima))}) · in cassa ${
+      d.in_cassa === "uno" ? "paga tutto uno" : "ognuno la sua parte"
+    }`;
+  if (s.cosa === "ricevuti")
+    return `ricevuti ${euro(Number(d.importo))} dal pr${d.manager ? " (da un manager)" : ""}`;
   if (s.cosa === "annulla") return `tavolo annullato${d.motivo ? `: ${d.motivo}` : ""}`;
   if (s.cosa === "cambia") {
     const prima = (d.prima ?? {}) as Record<string, unknown>;
@@ -187,9 +202,12 @@ function rigaStoria(s: Storia): string {
 export function Tavoli({
   evento,
   soloMiei = false,
+  apriSubito = false,
   onCambio,
 }: {
   evento: string;
+  /** Dal tasto grande "Apri un tavolo" del pannello: parte col modulo aperto. */
+  apriSubito?: boolean;
   /** Pagina del PR: se non ha tavoli non mostra niente. */
   soloMiei?: boolean;
   /** Dopo un cambio: il pannello rilegge i suoi numeri. */
@@ -204,7 +222,7 @@ export function Tavoli({
   const [errore, setErrore] = useState<string | null>(null);
   const [prLista, setPrLista] = useState<SceltaPr[]>([]);
 
-  const [modulo, setModulo] = useState<Modulo | null>(null);
+  const [modulo, setModulo] = useState<Modulo | null>(apriSubito ? { ...MODULO_VUOTO } : null);
   const [salvando, setSalvando] = useState(false);
   const [esitoModulo, setEsitoModulo] = useState<string | null>(null);
 
@@ -417,7 +435,8 @@ export function Tavoli({
   const totali = tavoli.reduce(
     (s, t) => ({
       soldi: s.soldi + Number(t.totale ?? 0),
-      presi: s.presi + Number(t.gia_incassato ?? 0),
+      presi: s.presi + Number(t.gia_incassato ?? 0) + Number(t.preso_pr ?? 0),
+      inManoPr: s.inManoPr + (t.soldi_pr ?? []).reduce((x, p) => x + Number(p.in_mano), 0),
       cassa: s.cassa + Number(t.incassato_cassa ?? 0),
       attesi: s.attesi + Number(t.atteso_cassa ?? 0),
       scoperti: s.scoperti + Number(t.scoperto ?? 0),
@@ -425,7 +444,7 @@ export function Tavoli({
       posti: s.posti + t.posti,
       entrati: s.entrati + t.entrati,
     }),
-    { soldi: 0, presi: 0, cassa: 0, attesi: 0, scoperti: 0, persone: 0, posti: 0, entrati: 0 },
+    { soldi: 0, presi: 0, inManoPr: 0, cassa: 0, attesi: 0, scoperti: 0, persone: 0, posti: 0, entrati: 0 },
   );
 
   return (
@@ -458,6 +477,12 @@ export function Tavoli({
             e={`da prendere in cassa · ${totali.entrati} entrati`}
             colore={totali.attesi > 0 ? "text-sky-300" : undefined}
           />
+          {totali.inManoPr > 0 && (
+            <p className="col-span-2 text-[12px] leading-relaxed text-brand-red sm:col-span-4">
+              {euro(totali.inManoPr)} dei tavoli sono ancora in mano ai PR: aprite il tavolo e segnateli
+              «ricevuti» quando ve li danno.
+            </p>
+          )}
           {totali.scoperti > 0 && (
             <p className="col-span-2 text-[12px] leading-relaxed text-amber-300 sm:col-span-4">
               {euro(totali.scoperti)} non coperti da nessun biglietto (posti ancora senza nome, o tavoli
@@ -633,7 +658,7 @@ function ModuloTavolo({
         </label>
       </div>
       <p className="mt-1.5 text-[11px] text-brand-gray">
-        «Già presi» = caparra o tutto, incassati prima della serata. Resta scritto chi li ha segnati.
+        «Già presi» = caparra o tutto, presi da te o da un manager. Quelli presi dal PR li segna lui.
       </p>
 
       <p className={`${ETICHETTA} mt-5`}>il resto si paga in cassa</p>
@@ -753,6 +778,54 @@ function SchedaTavolo({
   const [omonimo, setOmonimo] = useState(false);
   const [appenaFatto, setAppenaFatto] = useState<string | null>(null);
 
+  // Script 71: il PR segna quanto ha preso lui e come si paga il resto.
+  const mioPreso = Number(t.soldi_pr?.find((p) => p.pr_id === t.pr_id)?.preso ?? 0);
+  const mioInMano = Number(t.soldi_pr?.find((p) => p.pr_id === t.pr_id)?.in_mano ?? 0);
+  const [preso, setPreso] = useState(mioPreso ? String(mioPreso) : "");
+  const [modo, setModo] = useState<"ognuno" | "uno">(t.in_cassa);
+  const [salvandoPag, setSalvandoPag] = useState(false);
+  const [esitoPag, setEsitoPag] = useState<string | null>(null);
+
+  async function salvaPagamento() {
+    setSalvandoPag(true);
+    setEsitoPag(null);
+    const { data, error } = await supabase.rpc("pr_tavolo_pagamento", {
+      p_tavolo: t.id,
+      p_in_cassa: modo,
+      p_preso: Number(preso.replace(",", ".")) || 0,
+    });
+    setSalvandoPag(false);
+    const esito = error ? error.message : (data as string);
+    if (esito !== "ok") {
+      setEsitoPag(spiega(esito));
+      return;
+    }
+    setEsitoPag("salvato ✓ · i biglietti si sono aggiornati da soli");
+    await onCambio();
+  }
+
+  async function ricevuti(p: SoldiPr) {
+    const quanto = window.prompt(
+      `TAVOLO ${t.numero}: quanti € ti ha dato ${p.alias}? (ne ha in mano ${Number(p.in_mano).toFixed(0)})`,
+      String(Number(p.in_mano)),
+    );
+    if (quanto === null) return;
+    const { data, error } = await supabase.rpc("tavolo_soldi_ricevuti", {
+      p_tavolo: t.id,
+      p_pr: p.pr_id,
+      p_importo: Number(quanto.replace(",", ".")) || 0,
+    });
+    const esito = error ? error.message : (data as string);
+    if (esito !== "ok") window.alert(spiega(esito));
+    await onCambio();
+  }
+
+  // Cosa resterebbe da pagare in cassa con quello che sta scrivendo il PR
+  const restoPrevisto = Math.max(
+    Math.ceil(Number(t.totale ?? 0) - Number(t.gia_incassato ?? 0) - (Number(preso.replace(",", ".")) || 0)),
+    0,
+  );
+
   const delega = (n: { anno_nascita: number; under16?: boolean }) => ({
     serve: forseUnder16(n.anno_nascita, startsAt) || Boolean(n.under16),
     url: delegaUrl,
@@ -842,10 +915,11 @@ function SchedaTavolo({
           </span>
         </div>
         <p className="mt-2 text-[12px] leading-relaxed text-white/80">
-          {gestore && t.totale !== null && (
+          {t.totale !== null && Number(t.totale) > 0 && (
             <>
-              {euro(t.totale)}
-              {Number(t.gia_incassato) > 0 && ` · già presi ${euro(t.gia_incassato)}`} ·{" "}
+              tavolo {euro(t.totale)}
+              {Number(t.gia_incassato) > 0 && ` · già presi ${euro(t.gia_incassato)}`}
+              {Number(t.preso_pr) > 0 && ` · presi dal pr ${euro(t.preso_pr)}`} ·{" "}
             </>
           )}
           {rigaCassa}
@@ -888,6 +962,104 @@ function SchedaTavolo({
                 >
                   annulla tavolo
                 </button>
+              )}
+            </div>
+          )}
+
+          {/* I soldi del tavolo in mano ai PR (script 71): Luka o un manager li ritirano */}
+          {gestore &&
+            (t.soldi_pr ?? [])
+              .filter((p) => Number(p.in_mano) !== 0)
+              .map((p) => (
+                <div
+                  key={p.pr_id}
+                  className="mb-4 flex items-center justify-between gap-3 border border-brand-red/40 bg-brand-red/5 px-3 py-3"
+                >
+                  <p className="text-[12px] leading-relaxed text-white/90">
+                    <strong>{p.alias}</strong> ha in mano{" "}
+                    <strong className="text-brand-red">{euro(p.in_mano)}</strong> di questo tavolo
+                    {Number(p.preso) !== Number(p.in_mano) && (
+                      <span className="text-brand-gray"> (presi {euro(p.preso)})</span>
+                    )}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void ricevuti(p)}
+                    className="flex-shrink-0 border border-emerald-400/50 px-3 py-2 font-tech text-[10px] uppercase tracking-[0.15em] text-emerald-300"
+                  >
+                    ricevuti
+                  </button>
+                </div>
+              ))}
+
+          {/* Il PR: quanto ha preso lui e come si paga il resto (script 71) */}
+          {!gestore && t.soldi_pr !== undefined && (
+            <div className="mb-4 border border-violet-400/40 px-3 py-3">
+              <p className="font-tech text-[10px] uppercase tracking-[0.2em] text-violet-300">
+                come si paga · tavolo {euro(t.totale)}
+                {Number(t.gia_incassato) > 0 && ` · già dati a Luka ${euro(t.gia_incassato)}`}
+              </p>
+              <label className="mt-3 block">
+                <span className={ETICHETTA}>soldi che hai già preso tu €</span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  value={preso}
+                  onChange={(e) => setPreso(e.target.value)}
+                  placeholder="0"
+                  className={`${CAMPO} mt-1`}
+                />
+              </label>
+              <p className={`${ETICHETTA} mt-4`}>il resto si paga in cassa</p>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                {(
+                  [
+                    ["ognuno", "ognuno la sua parte"],
+                    ["uno", "paga tutto uno"],
+                  ] as const
+                ).map(([k, testo]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setModo(k)}
+                    className={`border px-3 py-3 font-tech text-[10px] uppercase tracking-[0.15em] transition-colors ${
+                      modo === k
+                        ? "border-violet-400 bg-violet-400/15 text-white"
+                        : "border-white/15 text-brand-gray hover:text-white"
+                    }`}
+                  >
+                    {testo}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-2 text-[12px] leading-relaxed text-white/80">
+                {restoPrevisto === 0
+                  ? "In cassa niente: entrano e basta."
+                  : modo === "uno"
+                    ? `In cassa uno paga ${restoPrevisto} € per tutti.`
+                    : `In cassa ognuno paga circa ${Math.ceil(restoPrevisto / Math.max(t.posti, 1))} € (${restoPrevisto} € diviso ${t.posti}).`}
+              </p>
+              {esitoPag && (
+                <p
+                  className={`mt-2 text-[12px] ${esitoPag.startsWith("salvato") ? "text-emerald-300" : "text-brand-red"}`}
+                >
+                  {esitoPag}
+                </p>
+              )}
+              <button
+                type="button"
+                disabled={salvandoPag}
+                onClick={() => void salvaPagamento()}
+                className="mt-3 w-full border border-violet-400 bg-violet-400/15 px-3 py-3 font-tech text-[11px] uppercase tracking-[0.2em] text-white disabled:opacity-40"
+              >
+                {salvandoPag ? "salvo…" : "salva come si paga"}
+              </button>
+              {mioInMano > 0 && (
+                <p className="mt-3 text-[12px] leading-relaxed text-white/80">
+                  Hai in mano <strong className="text-brand-red">{euro(mioInMano)}</strong> di questo
+                  tavolo: li consegni a Luka o a un manager.
+                </p>
               )}
             </div>
           )}
