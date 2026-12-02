@@ -43,7 +43,7 @@
 --   pr_punti, admin_pr_punti (38) · pr_ingresso, admin_pr_ingressi (40) ·
 --   porta_checkin (ultima definizione: 42).
 --
--- Si può rieseguire.
+-- Si può rieseguire (dopo il 71: rieseguire anche il 71).
 -- ============================================================
 
 
@@ -365,7 +365,11 @@ grant execute on function public.tavoli_info(uuid) to authenticated;
 -- Luka e i manager: tutti, coi soldi. Il PR: solo i suoi, e dei soldi
 -- solo quello che deve sapere (cosa si paga in cassa).
 -- ------------------------------------------------------------
-create or replace function public.tavoli_lista(p_event uuid)
+-- (Dal 71 questa funzione ha più colonne: se riesegui il 70, riesegui
+-- anche il 71 subito dopo.)
+drop function if exists public.tavoli_lista(uuid);
+
+create function public.tavoli_lista(p_event uuid)
 returns table (
   id              uuid,
   numero          text,
