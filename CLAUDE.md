@@ -1,8 +1,18 @@
 # Progetto "1%" — Portale dell'organizzazione
 
-> Ultimo aggiornamento: 2 dicembre 2026
+> Ultimo aggiornamento: 3 dicembre 2026
 
 ## ⚠️ Leggi prima di tutto
+
+**"NON AUTORIZZATO" SUL TASTO FAI IL BIGLIETTO (3 dic, `/pr/[evento]`, commit 5146942, NESSUNO SCRIPT).** Schermata di un PR su
+WINTER MADNESS alle 1:28: pagina caricata (6 nominativi), ma "Fai il biglietto" → riquadro rosso "Non autorizzato". Viene da
+`pr_vendi` → `is_pr()` falso = in quel momento il database non vedeva un PR loggato (provato: la stessa chiamata con la chiave anon
+risponde proprio `P0001 Non autorizzato`). Causa probabile: pagina aperta da ore / campo debole, il rinnovo dell'accesso fallisce e
+supabase-js manda la chiamata con la chiave anon. Al caricamento il caso era già gestito (→ `/pr`), al tasto no. Ora `vendi` e
+`confermaEVendi`: su "Non autorizzato" `auth.refreshSession()` e **riprovano una volta** (sicuro: la funzione si ferma prima di
+scrivere, niente doppioni); se non basta, riquadro **"sei uscito dall'account"** + tasto **"Rientra e rifai il biglietto"** che salva
+nome/cognome/anno/numero/fascia in `localStorage` (`pr_bozza_<evento>`, 30 min) e ricarica: senza accesso → login → torna qui col
+modulo già scritto (la bozza si legge in `carica()` solo a pagina caricata); se non è più crew `/pr` gli dice perché. Build ok, online.
 
 **TAVOLI: COME SI PAGA LO SEGNA IL PR (2 dic, `supabase/71_tavoli_soldi_pr.sql`).** Luka, subito dopo il 70: *"il PR segni che ha
 già ritirato lui i soldi e quanti... il pagamento lasciamolo segnare al PR, se paga in cassa o come"* + *"apri tavolo in grande
