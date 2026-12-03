@@ -87,6 +87,22 @@ type EventoPR = {
 
 const ANNO = new Date().getFullYear();
 
+// pr_vendi e pr_prezzo_conferma rispondono così quando il database non vede
+// chi preme il tasto: accesso scaduto o perso, oppure non è più un PR.
+function nonAutorizzato(e: { message?: string } | null): boolean {
+  return Boolean(e?.message?.includes("Non autorizzato"));
+}
+
+// Rinnova l'accesso salvato sul telefono. Vero = c'è di nuovo un accesso valido.
+async function rinnovaAccesso(supabase: ReturnType<typeof createClient>): Promise<boolean> {
+  try {
+    const { data, error } = await supabase.auth.refreshSession();
+    return !error && Boolean(data.session);
+  } catch {
+    return false;
+  }
+}
+
 export default function PrEventoPage({ params }: { params: Promise<{ evento: string }> }) {
   const { evento } = use(params);
   const router = useRouter();
@@ -118,6 +134,11 @@ export default function PrEventoPage({ params }: { params: Promise<{ evento: str
     fascia: string;
   } | null>(null);
   const [appenaFatto, setAppenaFatto] = useState<Biglietto | null>(null);
+  // Il telefono ha perso l'accesso fra l'apertura della pagina e il tasto
+  // (pagina aperta da ore, campo debole mentre il sito rinnova il login):
+  // la vendita parte "da sconosciuto" e il database risponde "Non
+  // autorizzato". Prima si riprova da soli; se non basta, tasto per rientrare.
+  const [fuori, setFuori] = useState(false);
   const [copiato, setCopiato] = useState(false);
   // Con cinquanta nomi in lista, chi ha perso il link si cerca.
   const [cercaNome, setCercaNome] = useState("");
@@ -204,12 +225,41 @@ export default function PrEventoPage({ params }: { params: Promise<{ evento: str
     setFascia((f) =>
       vendibili.some((x) => x.id === f) ? f : vendibili.length === 1 ? vendibili[0].id : "",
     );
+
+    // Rientrato dopo "sei uscito dall'account": i dati che aveva scritto
+    // tornano nel modulo. Solo qui, a pagina caricata davvero: prima del
+    // giro dal login la bozza deve restare dov'è. Vale mezz'ora.
+    try {
+      const chiave = `pr_bozza_${evento}`;
+      const b = JSON.parse(localStorage.getItem(chiave) ?? "null");
+      localStorage.removeItem(chiave);
+      if (b && Date.now() - b.at < 30 * 60 * 1000) {
+        setNome(b.nome ?? "");
+        setCognome(b.cognome ?? "");
+        setAnno(b.anno ?? "");
+        setTelefono(b.telefono ?? "");
+        if (vendibili.some((x) => x.id === b.fascia)) setFascia(b.fascia);
+      }
+    } catch {}
+
     setLoading(false);
   }, [evento, router]);
 
   useEffect(() => {
     carica();
   }, [carica]);
+
+  function rientra() {
+    try {
+      localStorage.setItem(
+        `pr_bozza_${evento}`,
+        JSON.stringify({ nome, cognome, anno, telefono, fascia, at: Date.now() }),
+      );
+    } catch {}
+    // Ricarica vera: se l'accesso non c'è più, la pagina manda al login
+    // e poi riporta qui; se non è più PR, /pr gli dice perché.
+    window.location.href = `/pr/${evento}`;
+  }
 
   // Il QR contiene il token nudo, come quello dei biglietti: è quello
   // che lo scanner della porta si aspetta di leggere.
@@ -228,13 +278,24 @@ export default function PrEventoPage({ params }: { params: Promise<{ evento: str
   async function confermaEVendi(e: React.FormEvent) {
     e.preventDefault();
     setSalvando(true);
+    setFuori(false);
     const supabase = createClient();
-    const { data, error } = await supabase.rpc("pr_prezzo_conferma", {
-      p_event: evento,
-      p_nome: nome,
-      p_cognome: cognome,
-      p_tier: fascia,
-    });
+    const conferma = () =>
+      supabase.rpc("pr_prezzo_conferma", {
+        p_event: evento,
+        p_nome: nome,
+        p_cognome: cognome,
+        p_tier: fascia,
+      });
+    let { data, error } = await conferma();
+    if (nonAutorizzato(error) && (await rinnovaAccesso(supabase))) {
+      ({ data, error } = await conferma());
+    }
+    if (nonAutorizzato(error)) {
+      setSalvando(false);
+      setFuori(true);
+      return;
+    }
     if (error) {
       setSalvando(false);
       setPrezzoSpeciale(null);
@@ -255,19 +316,31 @@ export default function PrEventoPage({ params }: { params: Promise<{ evento: str
     setOmonimo(false);
     setPrezzoSpeciale(null);
     setPuntiPrima(puntiVendite);
+    setFuori(false);
 
     const supabase = createClient();
-    const { data, error } = await supabase.rpc("pr_vendi", {
-      p_event: evento,
-      p_tier: fascia,
-      p_nome: nome,
-      p_cognome: cognome,
-      p_anno: Number(anno),
-      p_telefono: telefono,
-      p_forza: forza,
-    });
+    const chiama = () =>
+      supabase.rpc("pr_vendi", {
+        p_event: evento,
+        p_tier: fascia,
+        p_nome: nome,
+        p_cognome: cognome,
+        p_anno: Number(anno),
+        p_telefono: telefono,
+        p_forza: forza,
+      });
+    let { data, error } = await chiama();
+    // "Non autorizzato" esce prima di scrivere qualsiasi cosa: riprovare
+    // non fa biglietti doppi.
+    if (nonAutorizzato(error) && (await rinnovaAccesso(supabase))) {
+      ({ data, error } = await chiama());
+    }
     setSalvando(false);
 
+    if (nonAutorizzato(error)) {
+      setFuori(true);
+      return;
+    }
     if (error) {
       // Senza numero WhatsApp non si vende (script 41): torna a /pr, che glielo chiede.
       if (error.message?.includes("serve_numero")) {
@@ -971,6 +1044,28 @@ export default function PrEventoPage({ params }: { params: Promise<{ evento: str
               {/* L'errore deve saltare agli occhi: prima era una riga
                   rossa piccola sotto il modulo e chi vendeva di fretta
                   non la vedeva, concludendo "non funziona". */}
+              {fuori && (
+                <div className="border border-brand-red bg-brand-red/10 px-4 py-3">
+                  <p className="font-tech text-[10px] uppercase tracking-[0.2em] text-brand-red">
+                    sei uscito dall&apos;account
+                  </p>
+                  <p className="mt-1.5 text-sm leading-relaxed text-white">
+                    Il biglietto <strong>non</strong> è stato fatto: il telefono ti ha fatto uscire
+                    dal sito (succede se la pagina resta aperta a lungo o prende poco).
+                  </p>
+                  <p className="mt-1.5 text-sm leading-relaxed text-white">
+                    Premi qui sotto e rientra con la tua mail: nome, cognome, anno e numero restano
+                    scritti, poi rifai il biglietto.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={rientra}
+                    className="mt-3 w-full border border-white bg-white px-4 py-3 font-tech text-xs uppercase tracking-[0.2em] text-black"
+                  >
+                    Rientra e rifai il biglietto →
+                  </button>
+                </div>
+              )}
               {esito && (
                 <div className="border border-brand-red bg-brand-red/10 px-4 py-3">
                   <p className="font-tech text-[10px] uppercase tracking-[0.2em] text-brand-red">
