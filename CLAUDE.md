@@ -1,8 +1,15 @@
 # Progetto "1%" — Portale dell'organizzazione
 
-> Ultimo aggiornamento: 3 dicembre 2026
+> Ultimo aggiornamento: 4 dicembre 2026
 
 ## ⚠️ Leggi prima di tutto
+
+**"CAMBIA TETTO" NELLA SCHEDA PREZZI (4 dic, `/admin/pr`, commit 05f84a1, NESSUNO SCRIPT).** Un PR su WINTER MADNESS vedeva
+"UOMO: FINITE" (fascia con tetto raggiunto, la Donna no) e Luka voleva portarlo a 200, ma per una fascia già creata non c'era
+modo di cambiare il tetto (solo il giro storto accendi/spegni countdown). Ora in Prezzi ogni fascia ha **"cambia tetto" / "metti un
+tetto"** (ambra se esaurita) → prompt col tetto **totale, comprese le già fatte**, vuoto = nessun tetto → `admin_tier_salva` (09,
+c'era già: con `p_id` fa update di label/prezzo/stock, `p_sort` 0). Se il countdown era acceso a mano prima lo spegne
+(`admin_tier_countdown_off`, che azzera lo stock) e poi scrive il tetto nuovo. Tetto ≤ vendute → chiede conferma. Build ok.
 
 **"NON AUTORIZZATO" SUL TASTO FAI IL BIGLIETTO (3 dic, `/pr/[evento]`, commit 5146942, NESSUNO SCRIPT).** Schermata di un PR su
 WINTER MADNESS alle 1:28: pagina caricata (6 nominativi), ma "Fai il biglietto" → riquadro rosso "Non autorizzato". Viene da
