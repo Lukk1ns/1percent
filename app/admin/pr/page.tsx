@@ -718,8 +718,19 @@ export default function AdminPrPage() {
   const [nuovoPrezzo, setNuovoPrezzo] = useState("");
   const [nuovoStock, setNuovoStock] = useState("");
 
+  // Il pannello si aggiorna da solo (4 dic, Luka: "che si aggiorni da sola se
+  // sta ferma sulla pagina"). Ogni lettura prende un numero di giro: una
+  // lettura silenziosa che arriva dopo un giro più nuovo (vendita, cambio di
+  // serata) si butta, così non rimette numeri vecchi o di un'altra serata.
+  const giroRef = useRef(0);
+  const ultimoAggiornamentoRef = useRef(0);
+  const [aggiornatoAlle, setAggiornatoAlle] = useState<Date | null>(null);
+
   const caricaEvento = useCallback(async (id: string) => {
     if (!id) return;
+    giroRef.current++;
+    ultimoAggiornamentoRef.current = Date.now();
+    setAggiornatoAlle(new Date());
     const supabase = createClient();
     const [prRes, fRes, bRes, cRes, pfRes, gRes, regRes, contiRes] = await Promise.all([
       supabase.rpc("admin_pr_lista", { p_event: id }),
@@ -881,6 +892,73 @@ export default function AdminPrPage() {
   useEffect(() => {
     carica();
   }, [carica]);
+
+  /**
+   * Rilegge SOLO i numeri della serata: PR, fasce, biglietti, cruscotto,
+   * soldi, manager, ingressi, punti. Non tocca le impostazioni (soglia
+   * ingresso, grafica, QR, delega, iscrizione libera), che caricaEvento
+   * rimette da capo e cancellerebbero quello che Luka sta scrivendo.
+   * Un errore (campo che va e viene) lascia a schermo i numeri di prima.
+   */
+  const aggiornaNumeri = useCallback(async (id: string) => {
+    if (!id) return;
+    const mio = ++giroRef.current;
+    const supabase = createClient();
+    const [prRes, fRes, bRes, cRes, pfRes, regRes, contiRes, ingRes, amRes, movRes, dovRes, puntiRes] =
+      await Promise.all([
+        supabase.rpc("admin_pr_lista", { p_event: id }),
+        supabase.rpc("pr_fasce", { p_event: id }),
+        supabase.rpc("admin_presales", { p_event: id }),
+        supabase.rpc("admin_pr_cruscotto", { p_event: id }),
+        supabase.rpc("admin_pr_per_fascia", { p_event: id }),
+        supabase.rpc("admin_registro_soldi", { p_event: id }),
+        supabase.rpc("admin_controllo_conti", { p_event: id }),
+        supabase.rpc("admin_pr_ingressi", { p_event: id }),
+        supabase.rpc("admin_am_lista", { p_event: id }),
+        supabase.rpc("admin_am_registro", { p_event: id }),
+        supabase.rpc("admin_da_ricevere", { p_event: id }),
+        supabase.rpc("admin_pr_punti", { p_event: id }),
+      ]);
+    if (mio !== giroRef.current) return;
+    if (cRes.error && bRes.error) return; // niente rete: restano i numeri di prima
+
+    if (!prRes.error) setPr(prRes.data ?? []);
+    if (!fRes.error) setFasce(fRes.data ?? []);
+    if (!bRes.error) setBiglietti(bRes.data ?? []);
+    if (!cRes.error) setCruscotto(cRes.data?.[0] ?? null);
+    if (!pfRes.error) setPerFascia(pfRes.data ?? []);
+    if (!regRes.error) setRegistro(regRes.data ?? []);
+    if (!contiRes.error) setConti(contiRes.data ?? []);
+    if (!ingRes.error) setIngressi((ingRes.data as RigaIngresso[]) ?? []);
+    if (!amRes.error) setManagers((amRes.data as RigaManager[]) ?? []);
+    if (!movRes.error) setMovAm((movRes.data as MovimentoAm[]) ?? []);
+    if (!dovRes.error) setDaRicevere(dovRes.data?.[0] ?? null);
+    if (!puntiRes.error) setPunti((puntiRes.data as RigaPunti[]) ?? []);
+    ultimoAggiornamentoRef.current = Date.now();
+    setAggiornatoAlle(new Date());
+  }, []);
+
+  // Ogni 30 secondi, solo con la pagina davanti (schermo acceso, scheda in
+  // primo piano) e mai mentre un tasto sta lavorando. Tornando sulla pagina
+  // dopo averla lasciata (telefono riacceso, altra app) si aggiorna subito.
+  useEffect(() => {
+    if (!autorizzato || !evento || lavorando) return;
+    const giro = () => {
+      if (document.visibilityState !== "visible") return;
+      aggiornaNumeri(evento);
+    };
+    const timer = window.setInterval(giro, 30_000);
+    const tornato = () => {
+      if (Date.now() - ultimoAggiornamentoRef.current > 10_000) giro();
+    };
+    document.addEventListener("visibilitychange", tornato);
+    window.addEventListener("focus", tornato);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", tornato);
+      window.removeEventListener("focus", tornato);
+    };
+  }, [autorizzato, evento, lavorando, aggiornaNumeri]);
 
   async function cambiaConfig(patch: Partial<Config>) {
     if (!config) return;
@@ -1984,6 +2062,16 @@ export default function AdminPrPage() {
                   </option>
                 ))}
               </select>
+              {aggiornatoAlle && (
+                <p className="mt-2 font-tech text-[9px] uppercase tracking-[0.15em] text-brand-gray/70">
+                  si aggiorna da sola · ultimo{" "}
+                  {aggiornatoAlle.toLocaleTimeString("it-IT", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    second: "2-digit",
+                  })}
+                </p>
+              )}
             </div>
 
             {eventi.some((e) => e.passato) && (
