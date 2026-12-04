@@ -1332,6 +1332,74 @@ export default function AdminPrPage() {
     await caricaEvento(evento);
   }
 
+  /**
+   * Alza, abbassa o toglie il tetto di una fascia già creata (4 dic, WINTER
+   * MADNESS: "UOMO finite" e Luka voleva portarlo a 200). Il tetto è il totale,
+   * comprese quelle già fatte. Se il countdown era acceso a mano si spegne
+   * prima, perché il countdown riscriverebbe il tetto a modo suo.
+   */
+  async function cambiaTetto(f: Fascia) {
+    const vendute = f.vendute ?? 0;
+    const risposta = window.prompt(
+      `Tetto di ${f.label.toUpperCase()}: quante prevendite IN TUTTO,\n` +
+        `comprese le ${vendute} già fatte.\n\n` +
+        `Lascia vuoto per togliere il tetto.` +
+        (f.countdown_on ? `\n\nL'avviso "ultime" acceso da te su questa fascia si spegne.` : ""),
+      f.stock !== null ? String(f.stock) : "",
+    );
+    if (risposta === null) return;
+    const testo = risposta.trim();
+    const tetto = testo === "" ? null : Number(testo);
+    if (tetto !== null && (!Number.isInteger(tetto) || tetto < 1)) {
+      window.alert("Serve un numero intero, oppure vuoto per nessun tetto.");
+      return;
+    }
+    if (
+      tetto !== null &&
+      tetto <= vendute &&
+      !window.confirm(
+        `Ne sono già state fatte ${vendute}: con tetto ${tetto} la fascia resta chiusa ai PR.\n\nSalvare lo stesso?`,
+      )
+    )
+      return;
+
+    setLavorando(true);
+    const supabase = createClient();
+    if (f.countdown_on) {
+      const { error } = await supabase.rpc("admin_tier_countdown_off", { p_tier: f.id });
+      if (error) {
+        setLavorando(false);
+        window.alert(error.message);
+        return;
+      }
+    }
+    const { error } = await supabase.rpc("admin_tier_salva", {
+      p_id: f.id,
+      p_event: evento,
+      p_label: f.label,
+      p_price: Number(f.price),
+      p_stock: tetto,
+      p_sort: 0,
+    });
+    setLavorando(false);
+    if (error) {
+      window.alert(error.message);
+      return;
+    }
+    const restano = tetto === null ? null : Math.max(tetto - vendute, 0);
+    window.alert(
+      tetto === null
+        ? `${f.label}: senza tetto. I PR possono vendere di nuovo.`
+        : `${f.label}: tetto ${tetto}, ne restano ${restano}.` +
+            (restano !== null && restano > 0 ? " I PR possono vendere di nuovo." : "") +
+            (restano !== null && restano > 0 && restano <= (config?.soglia ?? 13)
+              ? `\nSono già sotto le ${config?.soglia ?? 13}: ai PR parte l'avviso delle ultime.`
+              : ""),
+    );
+    await caricaEvento(evento);
+    await carica();
+  }
+
   /** La fascia sparisce dalla vendita ma i biglietti già fatti restano dove sono. */
   async function nascondiFascia(f: Fascia) {
     const nascondi = !f.nascosta;
@@ -2995,6 +3063,15 @@ export default function AdminPrPage() {
                       }`}
                     >
                       {f.nascosta ? "rimetti in vendita" : "nascondi ai pr"}
+                    </button>
+                    <button
+                      disabled={lavorando}
+                      onClick={() => cambiaTetto(f)}
+                      className={`font-tech text-[10px] uppercase tracking-[0.15em] disabled:opacity-40 ${
+                        f.esaurita ? "text-amber-300 hover:text-white" : "text-brand-gray hover:text-white"
+                      }`}
+                    >
+                      {f.stock !== null ? "cambia tetto" : "metti un tetto"}
                     </button>
                     <button
                       onClick={() => eliminaFascia(f.id)}
