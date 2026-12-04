@@ -4,6 +4,14 @@
 
 ## ⚠️ Leggi prima di tutto
 
+**`/admin/pr` SI AGGIORNA DA SOLA (4 dic, commit 305caab, NESSUNO SCRIPT).** Luka: *"che si aggiorni da sola se sta ferma sulla
+pagina"*. `aggiornaNumeri(id)` ogni **30 s**, solo con `visibilityState === 'visible'` e `!lavorando`, + subito su
+`visibilitychange`/`focus` se l'ultimo giro ha più di 10 s. Rilegge **solo i numeri** (pr, fasce, biglietti, cruscotto, per fascia,
+registro, conti, ingressi, manager, da ricevere, punti), **mai** quello che `caricaEvento` rimette da capo (soglia ingresso, grafica,
+QR, delega, iscrizione libera, agganci): cancellerebbe i campi che Luka sta scrivendo. Un errore lascia i numeri di prima. **`giroRef`**:
+ogni lettura (anche `caricaEvento`) prende un numero; una lettura silenziosa superata da una più nuova (vendita, cambio serata) si
+butta. Sotto il menu della serata "si aggiorna da sola · ultimo HH:MM:SS". Tavoli (`components/Tavoli.tsx`) non toccati.
+
 **"CAMBIA TETTO" NELLA SCHEDA PREZZI (4 dic, `/admin/pr`, commit 05f84a1, NESSUNO SCRIPT).** Un PR su WINTER MADNESS vedeva
 "UOMO: FINITE" (fascia con tetto raggiunto, la Donna no) e Luka voleva portarlo a 200, ma per una fascia già creata non c'era
 modo di cambiare il tetto (solo il giro storto accendi/spegni countdown). Ora in Prezzi ogni fascia ha **"cambia tetto" / "metti un
