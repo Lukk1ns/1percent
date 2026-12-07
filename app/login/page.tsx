@@ -62,7 +62,15 @@ function LoginForm() {
         supabase.rpc("is_staff"),
         supabase.rpc("is_account_manager"),
       ]);
-      if (admin.data || staff.data || manager.data) router.replace(next);
+      if (admin.data || staff.data || manager.data) {
+        router.replace(next);
+        return;
+      }
+      // Campo debole: la domanda non è arrivata (errore senza codice = rete).
+      // L'accesso sul telefono c'è: si va avanti, poi decide il server.
+      // Prima qui restava la pagina della mail (cassa, Halloween 31/10).
+      const rete = [admin, staff, manager].some((r) => r.error && !r.error.code);
+      if (rete) router.replace(next);
     })();
   }, [next, router]);
 

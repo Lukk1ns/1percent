@@ -8,6 +8,7 @@ import { accentoSerata, giornoEData, ora } from "@/lib/eventi";
 import { preparaAudio, suonaAttenzione, suonaNo, suonaOk } from "@/lib/suoni";
 import { euroInCassa, tavoloDaEtichetta } from "@/lib/biglietto-cliente";
 import { OGNI_EXTRA, QR_PAPION } from "@/lib/papion-pr";
+import { spegniScanner, useFotocameraViva } from "@/lib/fotocamera-viva";
 import {
   type BigliettoLocale,
   cercaOffline,
@@ -97,6 +98,9 @@ type Scanner = {
   clear: () => void;
 };
 
+const NIENTE_CAMPO =
+  "Il telefono non riesce a parlare col sito: qui il campo è troppo debole. Spostati dove prende e tocca «riprova». Non serve rimettere la mail.";
+
 /** Il token nudo: il QR del biglietto lo contiene già, ma può arrivare come link. */
 function tokenDa(letto: string): string {
   try {
@@ -144,6 +148,9 @@ export default function PortaPage() {
   const [modoCerca, setModoCerca] = useState(false);
 
   const scannerRef = useRef<Scanner | null>(null);
+  // Lo spegnimento della fotocamera di prima: quella nuova parte solo dopo,
+  // se no su iPhone si pestano i piedi e resta nero.
+  const fermando = useRef<Promise<void>>(Promise.resolve());
   const occupato = useRef(false);
   const [controllo, setControllo] = useState(false);
   // La fotocamera resta accesa fra una persona e l'altra: lo stesso QR,
@@ -251,19 +258,54 @@ export default function PortaPage() {
       const supabase = createClient();
       // In porta ci stanno anche gli account manager: il permesso è
       // lo stesso delle funzioni porta_* (is_staff OPPURE manager).
-      const [{ data: staff }, { data: admin }, { data: manager }] = await Promise.all([
-        supabase.rpc("is_staff"),
-        supabase.rpc("is_admin"),
-        supabase.rpc("is_account_manager"),
-      ]);
+      const chiedi = () =>
+        Promise.all([
+          supabase.rpc("is_staff"),
+          supabase.rpc("is_admin"),
+          supabase.rpc("is_account_manager"),
+        ]);
+      let risposte = await chiedi();
+      // Campo debole: la domanda non è arrivata. Non è un "no", si riprova.
+      for (let i = 0; i < 3 && risposte.some((r) => r.error && !r.error.code); i++) {
+        await new Promise((ok) => setTimeout(ok, 1500));
+        risposte = await chiedi();
+      }
+      const [{ data: staff, error: e1 }, { data: admin }, { data: manager, error: e3 }] = risposte;
       if (!staff && !manager) {
-        router.replace("/admin/login");
+        const { data: sess } = await supabase.auth.getSession();
+        if (sess.session && ((e1 && !e1.code) || (e3 && !e3.code))) {
+          // Senza rete ma con l'accesso sul telefono: si resta in porta.
+          // Prima qui si finiva sulla pagina della mail (Halloween, 31/10).
+          setAutorizzato(true);
+          const d = depositoAttuale();
+          if (!d) {
+            setErrore(NIENTE_CAMPO);
+            return;
+          }
+          setSerate([{ event_id: d.eventId, nome: d.nomeEvento, starts_at: d.scaricata, biglietti: d.biglietti.length }]);
+          setSerata(d.eventId);
+          setSerateLette(true);
+          return;
+        }
+        router.replace("/login?next=/admin/porta");
         return;
       }
       setAutorizzato(true);
       setSonoAdmin(Boolean(admin));
 
       const { data, error } = await supabase.rpc("porta_serate");
+      if (error && !error.code) {
+        // rete: si lavora con la lista sul telefono, se c'è
+        const d = depositoAttuale();
+        if (!d) {
+          setErrore(NIENTE_CAMPO);
+          return;
+        }
+        setSerate([{ event_id: d.eventId, nome: d.nomeEvento, starts_at: d.scaricata, biglietti: d.biglietti.length }]);
+        setSerata(d.eventId);
+        setSerateLette(true);
+        return;
+      }
       if (error) {
         setErrore(
           "La porta non è installata sul database: incolla supabase/20_porta.sql. (" +
@@ -459,7 +501,11 @@ export default function PortaPage() {
 
     (async () => {
       const { Html5Qrcode } = await import("html5-qrcode");
+      await fermando.current;
       if (annullato) return;
+      // avanzi di una fotocamera morta male
+      const box = document.getElementById("porta-reader");
+      if (box) box.innerHTML = "";
       const inst = new Html5Qrcode("porta-reader", {
         verbose: false,
         experimentalFeatures: { useBarCodeDetectorIfSupported: true },
@@ -485,6 +531,9 @@ export default function PortaPage() {
           },
           () => {},
         );
+        // Spenta mentre partiva: questa è rimasta orfana e terrebbe
+        // occupata la fotocamera a quella nuova.
+        if (annullato) void spegniScanner(inst, "porta-reader");
       } catch (e) {
         if (!annullato) {
           const err = e as { name?: string; message?: string };
@@ -503,9 +552,21 @@ export default function PortaPage() {
       annullato = true;
       const inst = scannerRef.current;
       scannerRef.current = null;
-      if (inst) inst.stop().then(() => inst.clear()).catch(() => {});
+      if (inst) fermando.current = spegniScanner(inst, "porta-reader");
     };
   }, [autorizzato, errore, modoCerca, serata, serateLette, valida, tentativoCam]);
+
+  // Se la fotocamera diventa nera (telefono bloccato, chiamata, un'altra
+  // app, o iPhone che la spegne da solo) si riaccende da sola.
+  const fotocameraAccesa =
+    Boolean(autorizzato) && !errore && !modoCerca && !camErrore && (Boolean(serata) || serateLette);
+  useFotocameraViva({
+    contenitore: "porta-reader",
+    accesa: fotocameraAccesa,
+    giro: tentativoCam,
+    riaccendi: () => setTentativoCam((n) => n + 1),
+    arresa: () => setCamErrore("La fotocamera si è fermata e non riparte da sola."),
+  });
 
   // Ricerca per nome
   useEffect(() => {
@@ -639,6 +700,14 @@ export default function PortaPage() {
       <main className="flex-1 px-5 py-12">
         <div className="mx-auto max-w-lg border border-brand-red/40 px-5 py-6">
           <p className="text-sm leading-relaxed text-white">{errore}</p>
+          {errore === NIENTE_CAMPO && (
+            <button
+              onClick={() => window.location.reload()}
+              className="mt-4 w-full bg-brand-red px-6 py-4 text-sm font-semibold uppercase tracking-widest text-white"
+            >
+              Riprova
+            </button>
+          )}
         </div>
       </main>
     );
@@ -824,10 +893,16 @@ export default function PortaPage() {
                 >
                   Accendi la fotocamera
                 </button>
+                <button
+                  onClick={() => window.location.reload()}
+                  className="mt-3 w-full max-w-xs border border-white/25 px-6 py-3 text-[11px] font-semibold uppercase tracking-widest text-white"
+                >
+                  Ricarica la pagina
+                </button>
                 <p className="mt-3 text-[12px] leading-relaxed text-brand-gray">{camErrore}</p>
                 <p className="mt-2 text-[11px] leading-relaxed text-brand-gray/70">
-                  Dall&apos;icona sulla schermata Home a volte non parte: apri unpercento.it da
-                  Safari. Oppure cerca le persone per nome, qui sotto.
+                  Ricaricare non fa uscire: non serve rimettere la mail. Intanto si può
+                  cercare per nome, qui sotto.
                 </p>
               </div>
             )}
@@ -867,18 +942,33 @@ export default function PortaPage() {
           >
             {modoCerca ? "torna alla fotocamera" : "cerca per nome"}
           </button>
+          {!modoCerca && (
+            <button
+              onClick={() => {
+                setCamErrore(null);
+                setTentativoCam((n) => n + 1);
+              }}
+              aria-label="Riaccendi la fotocamera"
+              className="flex items-center border border-white/15 px-4 font-tech text-[16px] leading-none text-white"
+            >
+              ↻
+            </button>
+          )}
           <a
             href="/admin/bar"
             className="flex items-center border border-white/15 px-4 font-tech text-[10px] uppercase tracking-[0.2em] text-white"
           >
             bar
           </a>
+          {/* Solo per Luka: a una cassiera portava fuori, sulla pagina della mail */}
+          {sonoAdmin && (
           <Link
             href="/admin/pr"
             className="flex items-center border border-white/15 px-4 font-tech text-[10px] uppercase tracking-[0.2em] text-brand-gray"
           >
             esci
           </Link>
+          )}
         </div>
         {listaPronta && inCoda === 0 && (
           <button

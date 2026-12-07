@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { spegniScanner } from "@/lib/fotocamera-viva";
 import { preparaAudio, suonaAttenzione, suonaNo, suonaOk } from "@/lib/suoni";
 import { OGNI_EXTRA, OGNI_PAGATI, QR_PAPION, SCONTI_MAX, SCONTO_DA, SCONTO_EURO, ora } from "@/lib/papion-pr";
 
@@ -86,6 +87,7 @@ export default function BarPage() {
   const [errore, setErrore] = useState<string | null>(null);
 
   const scannerRef = useRef<Scanner | null>(null);
+  const fermando = useRef<Promise<void>>(Promise.resolve());
   const occupato = useRef(false);
   const ultimoQR = useRef<{ token: string; at: number }>({ token: "", at: 0 });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -194,6 +196,7 @@ export default function BarPage() {
 
     (async () => {
       const { Html5Qrcode } = await import("html5-qrcode");
+      await fermando.current;
       if (annullato) return;
       const inst = new Html5Qrcode("bar-reader", {
         verbose: false,
@@ -225,6 +228,7 @@ export default function BarPage() {
           () => {},
         );
         clearTimeout(guardia);
+        if (annullato) void spegniScanner(inst, "bar-reader");
       } catch (e) {
         clearTimeout(guardia);
         if (!annullato) {
@@ -244,7 +248,7 @@ export default function BarPage() {
       annullato = true;
       const inst = scannerRef.current;
       scannerRef.current = null;
-      if (inst) inst.stop().then(() => inst.clear()).catch(() => {});
+      if (inst) fermando.current = spegniScanner(inst, "bar-reader");
     };
   }, [autorizzato, leggi, tentativoCam]);
 
