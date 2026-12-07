@@ -71,6 +71,8 @@ type Ingresso = {
   mancano: number;
   forzato: boolean;
   usato_at: string | null;
+  /** Script 72: sotto la soglia quanto paga in cassa (null = niente prezzi PR, pass spento). */
+  euro?: number | null;
 };
 
 type EventoPR = {
@@ -207,6 +209,11 @@ export default function PrEventoPage({ params }: { params: Promise<{ evento: str
     const { data: ing, error: errIng } = await supabase.rpc("pr_ingresso", { p_event: evento });
     if (!errIng) {
       const pass = (ing?.[0] as Ingresso) ?? null;
+      if (pass && !pass.attivo) {
+        // Script 72: sotto la soglia il pass vale lo stesso, pagando in cassa.
+        const { data: euro, error: errEuro } = await supabase.rpc("pr_ingresso_paga", { p_event: evento });
+        pass.euro = !errEuro && euro !== null && euro !== undefined ? Number(euro) : null;
+      }
       setIngresso(pass);
       try {
         if (pass) localStorage.setItem(copiaPass, JSON.stringify(pass));
@@ -439,7 +446,8 @@ export default function PrEventoPage({ params }: { params: Promise<{ evento: str
 
   // Senza campo e niente da mostrare: almeno il pass, se c'è la copia.
   if (senzaRete && !r) {
-    const passBuono = ingresso && ingresso.attivo && !ingresso.usato_at;
+    const passBuono =
+      ingresso && (ingresso.attivo || (ingresso.euro ?? 0) > 0) && !ingresso.usato_at;
     return (
       <main className="flex flex-1 flex-col items-center justify-center px-6 text-center">
         <h1 className="mb-3 text-xl font-semibold text-white">Niente connessione</h1>
@@ -785,14 +793,19 @@ export default function PrEventoPage({ params }: { params: Promise<{ evento: str
 
         {/* Il suo ingresso alla festa. Sta qui, sotto i conti: è la
             cosa che un PR guarda più spesso dopo quanto deve portare. */}
-        {ingresso && !r.senza_limite && (
+        {ingresso && !r.senza_limite && (() => {
+          // Script 72: sotto la soglia entra pagando (5 € con almeno una vendita, 10 € a zero).
+          const paga = !ingresso.attivo && (ingresso.euro ?? 0) > 0 ? (ingresso.euro as number) : null;
+          return (
           <div
             className={`mt-4 border px-4 py-5 ${
               ingresso.usato_at
                 ? "border-white/15 bg-white/[0.02]"
                 : ingresso.attivo
                   ? "border-emerald-400/50 bg-emerald-400/[0.07]"
-                  : "border-white/15 bg-white/[0.02]"
+                  : paga !== null
+                    ? "border-sky-400/50 bg-sky-400/[0.07]"
+                    : "border-white/15 bg-white/[0.02]"
             }`}
           >
             <p className="font-tech text-[10px] uppercase tracking-[0.25em] text-brand-gray">
@@ -804,20 +817,24 @@ export default function PrEventoPage({ params }: { params: Promise<{ evento: str
                   ? "text-brand-gray"
                   : ingresso.attivo
                     ? "text-emerald-400"
-                    : "text-white"
+                    : paga !== null
+                      ? "text-sky-300"
+                      : "text-white"
               }`}
             >
               {ingresso.usato_at
                 ? "Già usato"
                 : ingresso.attivo
-                  ? "Attivo"
-                  : "Non ancora attivo"}
+                  ? "Attivo · entri gratis"
+                  : paga !== null
+                    ? `Attivo · paghi ${paga} € in cassa`
+                    : "Non ancora attivo"}
             </p>
 
             <div className="mt-4 flex flex-wrap items-center gap-5">
               <div
                 className={`bg-white p-2 transition-opacity ${
-                  ingresso.attivo && !ingresso.usato_at ? "" : "opacity-25"
+                  (ingresso.attivo || paga !== null) && !ingresso.usato_at ? "" : "opacity-25"
                 }`}
               >
                 <canvas ref={qrRef} />
@@ -840,6 +857,23 @@ export default function PrEventoPage({ params }: { params: Promise<{ evento: str
                       serata.
                     </p>
                   </>
+                ) : paga !== null ? (
+                  <>
+                    <p className="text-[12px] leading-relaxed text-white">
+                      {ingresso.vendute > 0
+                        ? `Hai fatto ${ingresso.vendute} ${ingresso.vendute === 1 ? "prevendita" : "prevendite"}: in cassa paghi ${paga} €.`
+                        : `Non hai ancora fatto prevendite: in cassa paghi ${paga} €.`}
+                    </p>
+                    <p className="mt-2 text-[12px] leading-relaxed text-white">
+                      Con {ingresso.soglia} entri gratis: te ne{" "}
+                      {ingresso.mancano === 1 ? "manca" : "mancano"}{" "}
+                      <span className="text-brand-red">{ingresso.mancano}</span>.
+                    </p>
+                    <p className="mt-2 text-[11px] leading-relaxed text-brand-gray">
+                      Il QR è solo tuo: fallo scansionare in porta. Vale una volta sola e solo per
+                      questa serata.
+                    </p>
+                  </>
                 ) : (
                   <>
                     <p className="font-display text-3xl leading-none text-white">
@@ -860,7 +894,8 @@ export default function PrEventoPage({ params }: { params: Promise<{ evento: str
               </div>
             </div>
           </div>
-        )}
+          );
+        })()}
 
         {/* L'avviso che evita la gente bloccata in porta */}
         {r.in_attesa > 0 && !r.senza_limite && (

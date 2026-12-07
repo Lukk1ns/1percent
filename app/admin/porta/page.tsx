@@ -36,6 +36,8 @@ type Esito = {
     // il pass del PR: passa solo se ha fatto i suoi numeri
     | "pr_ok"
     | "pr_non_attivo"
+    // sotto la soglia ma la serata ha i prezzi PR (script 72): passa e paga `prezzo`
+    | "pr_paga"
     // il server non ha risposto e la lista non c'è: solo sul telefono
     | "rete"
     // nessuna serata col sito stasera: si leggono solo i PR del PAPI-ON
@@ -386,6 +388,25 @@ export default function PortaPage() {
               });
         }
       }
+        // Pass del PR sotto la soglia: se la serata ha i prezzi PR (script 72)
+        // passa pagando 5/10 €. `porta_checkin` (70) non è toccato: la seconda
+        // chiamata brucia il pass e dice quanto. Senza script resta ambra.
+        if (r.esito === "pr_non_attivo") {
+          const freno2 = new AbortController();
+          const scade2 = setTimeout(() => freno2.abort(), 6000);
+          const { data: pp, error: errPP } = await createClient()
+            .rpc("porta_pr_paga", { p_token: token, p_event: serata })
+            .abortSignal(freno2.signal);
+          clearTimeout(scade2);
+          const x = (pp as { esito: string; euro: number | null; pr_alias: string | null; entrata_at: string | null }[] | null)?.[0];
+          if (!errPP && x) {
+            if (x.esito === "paga")
+              r = { ...r, esito: "pr_paga", prezzo: Number(x.euro), tier_label: "PASS PR", nome: x.pr_alias ?? r.nome };
+            else if (x.esito === "omaggio") r = { ...r, esito: "pr_ok", tier_label: "PASS PR" };
+            else if (x.esito === "gia_usato")
+              r = { ...r, esito: "gia_usato", tier_label: "PASS PR", entrata_at: x.entrata_at };
+          }
+        }
       } catch {
         r = {
           esito: "rete",
@@ -397,14 +418,14 @@ export default function PortaPage() {
         setControllo(false);
       }
 
-      if (r.esito === "ok" || r.esito === "pr_ok") suonaOk();
+      if (r.esito === "ok" || r.esito === "pr_ok" || r.esito === "pr_paga") suonaOk();
       else if (r.esito === "non_pagato" || r.esito === "pr_non_attivo") suonaAttenzione();
       else suonaNo();
 
       // vibrazione diversa: si sente anche in tasca
       if (navigator.vibrate) {
         navigator.vibrate(
-          r.esito === "ok" || r.esito === "pr_ok"
+          r.esito === "ok" || r.esito === "pr_ok" || r.esito === "pr_paga"
             ? 60
             : r.esito === "non_pagato" || r.esito === "pr_non_attivo"
               ? [80, 60, 80]
@@ -1105,7 +1126,12 @@ function Risposta({
   const nome = [esito.nome, esito.cognome].filter(Boolean).join(" ");
   // La prenotazione passa, ma prima paga: schermo azzurro, cifra gigante,
   // così chi sta alla cassa non la scambia per un verde qualsiasi.
-  const euro = esito.esito === "ok" ? euroInCassa(esito.tier_label) : null;
+  const euro =
+    esito.esito === "ok"
+      ? euroInCassa(esito.tier_label)
+      : esito.esito === "pr_paga"
+        ? esito.prezzo
+        : null;
   // Il tavolo (script 70) passa allo stesso modo: chi paga per tutti lo dice.
   const tavolo = tavoloDaEtichetta(esito.tier_label);
 
@@ -1116,7 +1142,11 @@ function Risposta({
         className="absolute inset-0 z-20 flex w-full flex-col items-center justify-center bg-sky-400 px-6 text-center text-black"
       >
         <p className="font-tech text-xs uppercase tracking-[0.25em]">
-          {tavolo ? `tavolo ${tavolo.numero} · passa` : "prenotazione · passa"}
+          {esito.esito === "pr_paga"
+            ? "pr · passa"
+            : tavolo
+              ? `tavolo ${tavolo.numero} · passa`
+              : "prenotazione · passa"}
         </p>
         <p className="mt-3 font-display text-7xl uppercase leading-none">PAGA {euro} €</p>
         <p className="mt-2 font-display text-2xl uppercase leading-none">
@@ -1167,6 +1197,7 @@ function Risposta({
     // della crew: in porta si capisce chi sta entrando e con che
     // diritto, senza chiedere niente a nessuno.
     pr_ok: { sfondo: "bg-emerald-500", testo: "PASSA · PR", colore: "text-black" },
+    pr_paga: { sfondo: "bg-sky-400", testo: "PAGA", colore: "text-black" },
     pr_non_attivo: {
       sfondo: "bg-amber-400",
       testo: "PR SENZA INGRESSO",
