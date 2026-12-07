@@ -4,6 +4,21 @@
 
 ## ⚠️ Leggi prima di tutto
 
+**FOTOCAMERA NERA IN PORTA (7 dic, `lib/fotocamera-viva.ts`, commit 85699f2, NESSUNO SCRIPT).** Cassiera del PR1ME (Francesca),
+su Halloween: *"ogni volta si piantava, diventava nero lo schermo per inquadrare il QR e dovevo uscire per rientrare. Per uscire mi
+chiedeva di nuovo la mail… ogni volta"*. Tre cause, tutte chiuse: (1) **iPhone spegne la fotocamera** di una pagina (blocco schermo,
+chiamata, altra app, a volte da sola in modalità Home) e `html5-qrcode` resta nero → `useFotocameraViva`: ogni 2 s guarda il
+`<video>` (traccia `ended`/`muted`, `readyState < 2`, `currentTime` fermo — quest'ultimo solo se il video si è già visto avanzare),
+6 s di nero → riaccende; al ritorno sulla pagina riaccende subito; 3 tentativi in un minuto → overlay con "Accendi" + **"Ricarica la
+pagina"** (non fa uscire); Wake Lock dove c'è. (2) **`html5-qrcode.stop()` lancia un errore SINCRONO** se la fotocamera sta ancora
+partendo: nella pulizia dell'effetto React faceva crollare la pagina → `spegniScanner()` (usato anche in `/admin/bar`), e la
+fotocamera nuova aspetta lo spegnimento della vecchia (`fermando`). (3) **"esci" portava a `/admin/pr`** → per una cassiera
+middleware → home → "Rientra" → mail: ora "esci" solo per l'admin, al suo posto il tasto **↻** che riaccende la fotocamera.
+In più, campo debole: la porta non manda più su `/admin/login` se `is_staff` non risponde (errore senza `code` = rete: riprova 3
+volte, poi resta con la lista offline o "Riprova"), e `/login?next=/admin…` con la sessione sul telefono va avanti anche senza rete.
+Provato in Chrome con fotocamera finta (CDP): sana 22 s = 0 riaccensioni, traccia uccisa → riaccesa in ~6 s, stop mentre parte =
+nessun crollo. Build ok, online. **Da verificare sul telefono della cassiera alla prima serata.**
+
 **INGRESSO PR A TRE GRADINI (7 dic, WINTER MADNESS, `supabase/72_ingresso_pr_a_pagamento.sql`, commit b625c91).** Luka: *"chi ha
 venduto almeno 6 prevendite ha l'omaggio, chi almeno 1 paga 5 € in cassa, chi zero paga 10... devono usare il proprio QR nel
 proprio profilo"*. Tabella **`pr_ingresso_prezzi`** (event_id, `con_vendite`, `senza_vendite`) + colonna `pr_ingressi.euro_cassa`.
