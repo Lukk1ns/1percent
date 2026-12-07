@@ -1,8 +1,21 @@
 # Progetto "1%" — Portale dell'organizzazione
 
-> Ultimo aggiornamento: 4 dicembre 2026
+> Ultimo aggiornamento: 7 dicembre 2026
 
 ## ⚠️ Leggi prima di tutto
+
+**INGRESSO PR A TRE GRADINI (7 dic, WINTER MADNESS, `supabase/72_ingresso_pr_a_pagamento.sql`, commit b625c91).** Luka: *"chi ha
+venduto almeno 6 prevendite ha l'omaggio, chi almeno 1 paga 5 € in cassa, chi zero paga 10... devono usare il proprio QR nel
+proprio profilo"*. Tabella **`pr_ingresso_prezzi`** (event_id, `con_vendite`, `senza_vendite`) + colonna `pr_ingressi.euro_cassa`.
+`_pr_ingresso_euro(event, pr, forzato)` = 0 sopra soglia/forzato · `con_vendite` con ≥1 (`_pr_vendute_ingresso`, tavoli compresi) ·
+`senza_vendite` a zero **solo se agganciato** (`pr_serate`) · null = nessuna riga = comportamento di prima. **`porta_checkin` NON
+toccato**: su `pr_non_attivo` lo scanner chiama **`porta_pr_paga(token, event)`** → `paga` (brucia, `euro_cassa`) / `omaggio` /
+`gia_usato` / `no` (resta ambra) → schermo azzurro "pr · passa / PAGA X €". `/pr/[evento]`: `pr_ingresso_paga(event)` → QR acceso
+anche sotto soglia, "Attivo · paghi X € in cassa", "con 6 entri gratis: te ne mancano N". Lo script mette WINTER MADNESS (per **id**:
+sul sito si chiama "WINTER MADNES." con una S) a soglia 6 / 5 € / 10 €. Per un'altra serata: una riga in `pr_ingresso_prezzi` +
+soglia dal pannello (niente tasto nel pannello per i prezzi). Il pass nasce quando il PR apre la sua pagina. PGlite **21/21**.
+Messaggio ai PR: `ClaudeLukkins/MESSAGGI_PR/07_12_WINTER_MADNESS_messaggio_PR_ingresso.txt`. **PENDING Luka: incollare il 72**
+(verifica: `porta_pr_paga` con `{"p_token":"x","p_event":null}` → 42501 = c'è).
 
 **`/admin/pr` SI AGGIORNA DA SOLA (4 dic, commit 305caab, NESSUNO SCRIPT).** Luka: *"che si aggiorni da sola se sta ferma sulla
 pagina"*. `aggiornaNumeri(id)` ogni **30 s**, solo con `visibilityState === 'visible'` e `!lavorando`, + subito su
