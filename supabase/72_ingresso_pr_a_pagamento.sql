@@ -205,6 +205,13 @@ end;
 $$;
 
 
+-- 6 · Il nome: "WINTER MADNES." → "WINTER MADNESS" (Luka, 7/12: "correggi").
+--     Lo slug NON si tocca: i link già girati restano buoni.
+update public.events
+   set name = 'WINTER MADNESS con GLOCKY & MACELLO'
+ where id = '8a8c537f-2878-48a8-a022-902701cd1c82';
+
+
 -- Controllo: deve uscire UNA riga con WINTER MADNESS · 6 · 5 · 10
 select e.name as serata, s.soglia as omaggio_da, p.con_vendite as paga_con_vendite,
        p.senza_vendite as paga_senza_vendite
