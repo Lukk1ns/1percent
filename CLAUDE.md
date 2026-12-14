@@ -4,6 +4,12 @@
 
 ## ⚠️ Leggi prima di tutto
 
+**RINOMINA ALBUM (14 dic, `/admin/foto`, commit d57bbb5, NESSUNO SCRIPT).** Luka aveva scritto "WINTER MADNESS - con CLOCKY &
+MACELLO" invece di GLOCKY (86 foto, già pubblicato). Nell'album aperto c'è il tasto **rinomina** → prompt col nome attuale →
+`admin_album_salva` (17, con `p_id` fa update) ripassando slug, evento, data e descrizione com'erano. **Lo slug non cambia**
+(i link `/foto/<slug>` già girati restano buoni: questo resta `winter-madness-con-clocky-macello`) e i file R2 non si toccano
+(stanno sotto `<albumId>/`, non sotto il nome).
+
 **FOTOCAMERA NERA IN PORTA (7 dic, `lib/fotocamera-viva.ts`, commit 85699f2, NESSUNO SCRIPT).** Cassiera del PR1ME (Francesca),
 su Halloween: *"ogni volta si piantava, diventava nero lo schermo per inquadrare il QR e dovevo uscire per rientrare. Per uscire mi
 chiedeva di nuovo la mail… ogni volta"*. Tre cause, tutte chiuse: (1) **iPhone spegne la fotocamera** di una pagina (blocco schermo,
