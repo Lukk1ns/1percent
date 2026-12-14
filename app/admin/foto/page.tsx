@@ -163,6 +163,29 @@ export default function AdminFotoPage() {
     await caricaAlbums();
   }
 
+  // Nome scritto male (Luka, 14/12: "Clocky" al posto di "Glocky"). Cambia solo il nome:
+  // l'indirizzo /foto/<slug> resta quello (i link già girati funzionano) e le foto non si
+  // toccano (su R2 stanno sotto l'id dell'album, non sotto il nome). Nessuno script SQL:
+  // admin_album_salva del 17 sa già aggiornare, basta ripassargli i campi com'erano.
+  async function rinomina(a: AlbumAdmin) {
+    const nuovo = window.prompt("Nuovo nome dell'album:", a.nome);
+    if (nuovo === null || !nuovo.trim() || nuovo.trim() === a.nome) return;
+    const supabase = createClient();
+    const { error } = await supabase.rpc("admin_album_salva", {
+      p_id: a.id,
+      p_nome: nuovo.trim(),
+      p_slug: a.slug,
+      p_event: a.event_id,
+      p_data: a.data_serata,
+      p_descr: a.descrizione,
+    });
+    if (error) {
+      window.alert(`Non è andata: ${error.message}`);
+      return;
+    }
+    await caricaAlbums();
+  }
+
   // Album sbagliato (Luka, 3/11): via tutte le foto in un colpo, file compresi (script 55).
   // "svuota" tiene l'album per ricaricarle, "elimina" toglie anche l'album.
   const [svuotando, setSvuotando] = useState(false);
@@ -355,6 +378,13 @@ export default function AdminFotoPage() {
                       }`}
                     >
                       {a.visibile_dal ? "nascondi" : "pubblica"}
+                    </button>
+                    <button
+                      onClick={() => rinomina(a)}
+                      disabled={Boolean(caricamento)}
+                      className="border border-white/20 px-4 py-3 font-tech text-[10px] uppercase tracking-[0.2em] text-white transition-colors hover:border-brand-red disabled:opacity-40"
+                    >
+                      rinomina
                     </button>
                     {a.visibile_dal && (
                       <Link
